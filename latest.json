@@ -1,13 +1,13 @@
 {
-  "version": "3.3.6",
-  "min_server": "3.3.6",
-  "notes": "Test update",
+  "version": "3.3.7",
+  "min_server": "3.3.7",
+  "notes": "New Add Party / Add Item with tabs, Reports list with favourites, Settings sections with bill preview, Party Wise Profit",
   "windows": {
-    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.6/ShopLedger-Setup-3.3.6.exe",
-    "sha256": "08e41824c309ad7c9454723d797707e3d5d35f24c5d597f21585e2ad0fb22cb2"
+    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.7/ShopLedger-Setup-3.3.7.exe",
+    "sha256": "9daef73bd2ea0cb116eabe41a0c0b372e008b0e06b6bea4eee4443b895da105a"
   },
   "android": {
-    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.6/ShopLedger-3.3.6.apk",
-    "sha256": "7f8547ad406514e619cc46da790f992213d1fb0f8e5d822857c31387cb25ee1b"
+    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.7/ShopLedger-3.3.7.apk",
+    "sha256": "0f0b53903a34fd3514f0bc48a87df3dadec0281516953eab5476a12e205e75fd"
   }
 }
