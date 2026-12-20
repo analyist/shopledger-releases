@@ -1,0 +1,13 @@
+{
+  "version": "3.3.5",
+  "min_server": "3.3.3",
+  "notes": "Update from inside the app",
+  "windows": {
+    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.5/ShopLedger-Setup-3.3.5.exe",
+    "sha256": "0b5192ee0b17db3bd22710e08f9f3d02086070ea9d834167f109f87c5331b851"
+  },
+  "android": {
+    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.5/ShopLedger-3.3.5.apk",
+    "sha256": "2435e9566572809daf5a146e152623e502f4ded50282b9e4ad980b8a7eca544c"
+  }
+}
