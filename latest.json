@@ -4,10 +4,10 @@
   "notes": "New Add Party / Add Item with tabs, Reports list with favourites, Settings sections with bill preview, Party Wise Profit",
   "windows": {
     "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.7/ShopLedger-Setup-3.3.7.exe",
-    "sha256": "9daef73bd2ea0cb116eabe41a0c0b372e008b0e06b6bea4eee4443b895da105a"
+    "sha256": "b14083987ff35f77a0ead1d6d93ae6f34d8aabe2df53da48d37711946970afd2"
   },
   "android": {
     "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.7/ShopLedger-3.3.7.apk",
-    "sha256": "0f0b53903a34fd3514f0bc48a87df3dadec0281516953eab5476a12e205e75fd"
+    "sha256": "98ab5fbbb2ee077ab61f555938d6e4dc4121cd554b44a146603570f0c2ad2d6e"
   }
 }
