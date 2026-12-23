@@ -1,13 +1,13 @@
 {
-  "version": "3.3.7",
-  "min_server": "3.3.7",
-  "notes": "New Add Party / Add Item with tabs, Reports list with favourites, Settings sections with bill preview, Party Wise Profit",
+  "version": "3.3.8",
+  "min_server": "3.3.8",
+  "notes": "Cash Out and Payment In now list all parties (customers and suppliers), with a balance preview. Attach photos of old records, slips and bills to parties and entries. iPhone version (add to home screen).",
   "windows": {
-    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.7/ShopLedger-Setup-3.3.7.exe",
-    "sha256": "b14083987ff35f77a0ead1d6d93ae6f34d8aabe2df53da48d37711946970afd2"
+    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.8/ShopLedger-Setup-3.3.8.exe",
+    "sha256": "031c7d1c27275fadb6de28afed13c771c397cba52ede2d9c8243fad989290aac"
   },
   "android": {
-    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.7/ShopLedger-3.3.7.apk",
-    "sha256": "98ab5fbbb2ee077ab61f555938d6e4dc4121cd554b44a146603570f0c2ad2d6e"
+    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.8/ShopLedger-3.3.8.apk",
+    "sha256": "3df63dc2ebf9c78700b63dcc5054c965cf1d396a4402d2f87d24ee3ccef29ae3"
   }
 }
