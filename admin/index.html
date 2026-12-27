@@ -244,7 +244,8 @@ function unlockScreen(root) {
 }
 
 async function pageClients(pg) {
-  pg.innerHTML = `<div class="row" style="margin-bottom:10px"><h2 style="margin:0">Shops</h2><button class="btn b sm" id="chk" style="flex:0 0 auto">↻ Check versions</button></div><div id="cl" class="card"><span class="spin"></span> Loading…</div>`;
+  pg.innerHTML = `<div class="row" style="margin-bottom:10px"><h2 style="margin:0">Shops</h2><button class="btn b sm" id="chk" style="flex:0 0 auto">↻ Check versions</button></div><div id="cl" class="card"><span class="spin"></span> Loading…</div><div class="card" id="shr"></div>`;
+  shareCard($('#shr', pg));
   $('#chk').onclick = () => startJob('check', { label: 'Check versions' }).then(drawJob).catch(e => toast(e.message));
   const C = await refreshClients();
   if (!C) { $('#cl').innerHTML = '<p class="small">No list yet. Tap <b>Check versions</b>, it takes about a minute.</p>'; return; }
@@ -295,7 +296,7 @@ function setupCard(pg, c, s, isNew) {
       $('#mko').hidden = false;
     } catch (e) { toast(e.message); }
   };
-  $('#shr').onclick = () => { const t = `ShopLedger setup for ${c.name}\n\nProject URL:\n${s.url}\n\nPublic key:\n${s.anon_key}\n\nLicence key:\n${$('#slic').value}\n\nSetup recovery key:\n${$('#srec').value}`;
+  $('#shr').onclick = async () => { const l = await liveLinks(); const t = (l ? shareText(l) + '\n\n' : '') + `ShopLedger setup for ${c.name}\n\nProject URL:\n${s.url}\n\nPublic key:\n${s.anon_key}\n\nLicence key:\n${$('#slic').value}\n\nSetup recovery key:\n${$('#srec').value}`;
     navigator.share ? navigator.share({ title: 'ShopLedger setup', text: t }).catch(() => {}) : navigator.clipboard.writeText(t).then(() => toast('Copied')); };
 }
 
@@ -362,9 +363,34 @@ async function pageLicence(pg) {
   $('#wa').onclick = () => navigator.clipboard.writeText('Your ShopLedger recovery code is: ' + $('#rc').textContent + '\nOn the login screen tap "Forgot your username or password?", enter this code and a new password.').then(() => toast('Copied. Paste it in WhatsApp.'));
 }
 
+// links a customer can open: always the live version (public latest.json)
+const IPHONE_LINK = 'https://analyist.github.io/shopledger-releases/app/';
+async function liveLinks() {
+  let L = null; try { L = await (await fetch(`https://raw.githubusercontent.com/${PUBLIC_REPO}/main/latest.json?t=${Date.now()}`, { cache: 'no-store' })).json(); } catch { }
+  return L && L.windows ? { version: L.version, pc: L.windows.url, android: L.android.url, iphone: IPHONE_LINK } : null;
+}
+const shareText = l => `ShopLedger ${l.version}\n\nPC (Windows):\n${l.pc}\n\nAndroid:\n${l.android}\n\niPhone (open in Safari, then Share > Add to Home Screen):\n${l.iphone}`;
+async function shareCard(box) {
+  box.innerHTML = '<span class="spin"></span> Loading links…';
+  const l = await liveLinks();
+  if (!l) { box.innerHTML = '<p class="small bad">Could not load the links. Check the internet.</p>'; return; }
+  const row = (k, ic, name, sub) => `<div class="cl"><div class="nm"><b>${ic} ${name}</b><small>${esc(sub)}</small></div>
+    <button class="btn o sm" data-cp="${k}">Copy</button><button class="btn sm" data-sh="${k}" style="margin-left:6px">Share</button></div>`;
+  box.innerHTML = `<h3>📤 Share ShopLedger ${esc(l.version)}</h3><p class="small muted">Links always give the newest version. Send them to customers on WhatsApp.</p>
+    ${row('pc', '💻', 'PC (Windows)', 'ShopLedger-Setup-' + l.version + '.exe')}${row('android', '🤖', 'Android', 'ShopLedger-' + l.version + '.apk')}${row('iphone', '📱', 'iPhone', 'Open in Safari → Add to Home Screen')}
+    <button class="btn b w" data-sh="all" style="margin-top:10px">Share all three</button>`;
+  const txt = k => k === 'all' ? shareText(l) : k === 'iphone' ? `ShopLedger for iPhone: open this link in Safari, then Share > Add to Home Screen\n${l.iphone}` : `ShopLedger ${l.version} for ${k === 'pc' ? 'PC (Windows)' : 'Android'}:\n${l[k]}`;
+  $$('[data-cp]', box).forEach(b => b.onclick = () => navigator.clipboard.writeText(l[b.dataset.cp]).then(() => toast('Link copied')));
+  $$('[data-sh]', box).forEach(b => b.onclick = () => { const t = txt(b.dataset.sh);
+    if (navigator.share) navigator.share({ title: 'ShopLedger', text: t }).catch(() => {}); else navigator.clipboard.writeText(t).then(() => toast('Copied, paste it in WhatsApp')); });
+}
+
 async function pageRelease(pg) {
-  pg.innerHTML = `<h2>Release</h2><div class="card" id="rl"><span class="spin"></span> Loading…</div>`;
-  const [staged, C] = await Promise.all([readJson('release/latest.json'), refreshClients()]);
+  pg.innerHTML = `<h2>Release</h2><div class="card" id="shr"></div><div class="card" id="rl"><span class="spin"></span> Loading…</div>`;
+  shareCard($('#shr', pg));
+  let staged, C;
+  try { [staged, C] = await Promise.all([readJson('release/latest.json'), refreshClients()]); }
+  catch (e) { $('#rl').innerHTML = `<p class="small bad">${esc(e.message)}</p>`; return; }
   let live = null; try { live = await (await fetch(`https://raw.githubusercontent.com/${PUBLIC_REPO}/main/latest.json?t=${Date.now()}`, { cache: 'no-store' })).json(); } catch { }
   if (!staged) { $('#rl').innerHTML = '<p class="small">No new version is waiting. When Claude finishes one, it appears here.</p>'; return; }
   const behind = C ? C.clients.filter(c => c.state === 'needs_update') : [];
