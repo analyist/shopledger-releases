@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow"><meta name="theme-color" content="#0f2a44">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="SL Admin"><link rel="apple-touch-icon" href="icon-192.png"><link rel="manifest" href="manifest.json">
+<title>ShopLedger Admin</title>
+<style>
+:root{--navy:#0f2a44;--or:#e8572a;--bg:#f2f5f9;--line:#e3e8ef;--mut:#6b7a8b;--g:#1e9e5a;--r:#c0392b;--y:#c98a00}
+*{box-sizing:border-box}body{margin:0;font:15px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:#1b2733;-webkit-tap-highlight-color:transparent}
+header{background:var(--navy);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
+header b{font-size:17px;flex:1}header button{background:none;border:0;color:#fff;font-size:20px}
+main{padding:14px 14px calc(90px + env(safe-area-inset-bottom));max-width:720px;margin:0 auto}
+nav{position:fixed;bottom:0;left:0;right:0;background:#fff;border-top:1px solid var(--line);display:flex;padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav a{flex:1;text-align:center;padding:8px 2px 6px;font-size:11.5px;color:var(--mut);text-decoration:none}nav a i{display:block;font-style:normal;font-size:20px}
+nav a.on{color:var(--or);font-weight:600}
+.card{background:#fff;border-radius:14px;padding:14px;margin-bottom:12px;box-shadow:0 1px 2px rgba(0,0,0,.04)}
+h2{font-size:19px;margin:4px 0 12px}h3{font-size:15.5px;margin:0 0 8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:11px;padding:12px 16px;font:600 15px inherit;background:var(--or);color:#fff;cursor:pointer}
+.btn.b{background:#2463eb}.btn.o{background:#fff;color:#2463eb;border:1px solid #c9d6ee}.btn.red{background:var(--r)}.btn.w{width:100%}.btn.sm{padding:7px 11px;font-size:13.5px}
+.btn:disabled{opacity:.5}
+label{display:block;font-size:13px;color:var(--mut);margin:0 0 10px}
+input,textarea,select{width:100%;font:15px inherit;padding:11px;border:1px solid #cfd8e3;border-radius:10px;margin-top:4px;background:#fff;color:inherit}
+textarea{font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.muted{color:var(--mut)}.small{font-size:13px}.row{display:flex;gap:8px;align-items:center}.row>*{flex:1}
+.cl{display:flex;align-items:center;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}.cl:last-child{border:0}
+.cl .nm{flex:1;min-width:0}.cl .nm b{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.cl .nm small{color:var(--mut)}
+.tag{font-size:12px;font-weight:600;padding:3px 8px;border-radius:20px;white-space:nowrap}
+.t-up_to_date{background:#e3f6ec;color:var(--g)}.t-needs_update{background:#fff3d6;color:var(--y)}.t-empty{background:#e7eefc;color:#2463eb}
+.t-paused,.t-not_shopledger{background:#eef1f5;color:var(--mut)}.t-error{background:#fde8e6;color:var(--r)}
+.job{border-left:4px solid #2463eb}.job.ok{border-color:var(--g)}.job.bad{border-color:var(--r)}
+.spin{display:inline-block;width:15px;height:15px;border:2px solid #c9d6ee;border-top-color:#2463eb;border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px}@keyframes s{to{transform:rotate(360deg)}}
+.out{display:flex;gap:6px;align-items:flex-start}.out textarea{flex:1;margin:0}
+.big{font-size:28px;font-weight:700;letter-spacing:2px}
+.qr{text-align:center}.qr svg{width:210px;height:210px}
+.toast{position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);background:#1b2733;color:#fff;padding:10px 16px;border-radius:10px;font-size:14px;z-index:20;max-width:90%}
+.lock{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px;background:var(--navy)}.lock .card{width:100%;max-width:400px}
+.steps li{margin-bottom:4px}.ok{color:var(--g)}.bad{color:var(--r)}
+ul.res{padding-left:18px;margin:6px 0}
+</style></head><body><div id="root"></div>
+<script src="qrcode.js"></script>
+<script>
+'use strict';
+// ShopLedger Admin (phone). No secrets in this file: your GitHub token and licence key are kept on this phone only,
+// locked with your password (AES-GCM, PBKDF2 310,000 rounds). Server work runs on GitHub Actions in the private repo.
+const ADMIN_REPO = 'analyist/shopledger-admin', PUBLIC_REPO = 'analyist/shopledger-releases', WORKFLOW = 'admin.yml';
+const GH = 'https://api.github.com', VAULT_KEY = 'sla_vault', JOB_KEY = 'sla_job';
+const LIC_PUB = { x: 'aEXAFz9CNA8jhpM-7MB8-Vy71YZRKLhKrFCdo5gZJkI', y: 'prHi2Gcrrnn51ebgJ2hzpIbt-9U7Hx_6aaUdPs-irjw' };
+const $ = (s, el = document) => el.querySelector(s), $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const te = new TextEncoder(), td = new TextDecoder();
+const b64u = b => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const b64d = s => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { } }, del: k => { try { localStorage.removeItem(k); } catch { } } };
+function toast(m) { const t = document.createElement('div'); t.className = 'toast'; t.textContent = m; document.body.appendChild(t); setTimeout(() => t.remove(), 3200); }
+const fmt = ts => { try { return new Date(ts).toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', hour12: true }); } catch { return ts || ''; } };
+const STATE = { up_to_date: 'Up to date', needs_update: 'Needs update', empty: 'New (empty)', paused: 'Paused', not_shopledger: 'Not a shop', error: 'Cannot read' };
+
+// ---------- vault ----------
+let V = null, lastTouch = Date.now();   // V = { gh, lic } when unlocked
+async function deriveKey(pw, salt) {
+  const base = await crypto.subtle.importKey('raw', te.encode(pw), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', salt, iterations: 310000, hash: 'SHA-256' }, base, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function seal(pw, data) {
+  const salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await deriveKey(pw, salt), te.encode(JSON.stringify(data)));
+  store.set(VAULT_KEY, JSON.stringify({ v: 1, salt: b64u(salt), iv: b64u(iv), ct: b64u(ct) }));
+}
+async function open_(pw) {
+  const o = JSON.parse(store.get(VAULT_KEY));
+  try { return JSON.parse(td.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b64d(o.iv) }, await deriveKey(pw, b64d(o.salt)), b64d(o.ct)))); }
+  catch { throw new Error('Wrong password'); }
+}
+let PW = null;   // kept in memory only while unlocked, to re-seal after changes
+async function saveVault() { await seal(PW, V); }
+function lockNow() { V = null; PW = null; render(); }
+setInterval(() => { if (V && Date.now() - lastTouch > 10 * 60 * 1000) lockNow(); }, 15000);
+['click', 'keydown', 'touchstart'].forEach(e => document.addEventListener(e, () => lastTouch = Date.now(), true));
+document.addEventListener('visibilitychange', () => { if (document.hidden) store.set('sla_hid', Date.now()); else if (V && Date.now() - (+store.get('sla_hid') || Date.now()) > 5 * 60 * 1000) lockNow(); });
+
+async function checkLicKey(j) {
+  if (!j || j.kty !== 'EC' || j.crv !== 'P-256' || !j.d) throw new Error('This is not the ShopLedger private licence key (license-private.jwk.json).');
+  if (j.x !== LIC_PUB.x || j.y !== LIC_PUB.y) throw new Error('This key does not belong to ShopLedger (it does not match the key inside the apps).');
+  await crypto.subtle.importKey('jwk', j, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']);
+  return { kty: 'EC', crv: 'P-256', x: j.x, y: j.y, d: j.d };
+}
+
+// ---------- GitHub ----------
+async function gh(path, opts = {}) {
+  if (!V || !V.gh) throw new Error('Add your GitHub token in Settings first.');
+  let r;
+  try { r = await fetch(GH + path, { ...opts, cache: 'no-store', headers: { Authorization: 'Bearer ' + V.gh, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', ...(opts.headers || {}) } }); }
+  catch { throw new Error('No internet, or GitHub cannot be reached.'); }
+  if (r.status === 401) throw new Error('GitHub token is wrong or expired. Settings → Replace GitHub token.');
+  if (r.status === 404 && path.includes('/dispatches')) throw new Error('The admin repo or its workflow was not found, or the token has no Actions access.');
+  if (r.status === 204) return null;
+  const txt = await r.text(); let j; try { j = txt ? JSON.parse(txt) : null; } catch { j = txt; }
+  if (!r.ok) { const e = new Error((j && j.message) || ('GitHub ' + r.status)); e.status = r.status; throw e; }
+  return j;
+}
+async function readJson(path) {
+  try { return await gh(`/repos/${ADMIN_REPO}/contents/${path}?ref=main&t=${Date.now()}`, { headers: { Accept: 'application/vnd.github.raw' } }); }
+  catch (e) { if (e.status === 404) return null; throw e; }
+}
+const newReq = () => 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+async function startJob(action, { targets = '', force = false, label } = {}) {
+  const cur = JSON.parse(store.get(JOB_KEY) || 'null');
+  if (cur && !cur.done && Date.now() - cur.at < 30 * 60 * 1000) throw new Error('Another job is still running. Wait for it to finish.');
+  const req = newReq();
+  await gh(`/repos/${ADMIN_REPO}/actions/workflows/${WORKFLOW}/dispatches`, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ ref: 'main', inputs: { action, targets, force: String(!!force), req } }) });
+  const job = { req, action, targets, label: label || action, at: Date.now(), status: 'queued' };
+  store.set(JOB_KEY, JSON.stringify(job));
+  pollJob(); return job;
+}
+let polling = false;
+async function pollJob() {
+  if (polling) return; polling = true;
+  try {
+    for (let i = 0; i < 400; i++) {
+      const job = JSON.parse(store.get(JOB_KEY) || 'null');
+      if (!job || job.done || !V) break;
+      try {
+        if (!job.runId) {
+          const runs = await gh(`/repos/${ADMIN_REPO}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=15&t=${Date.now()}`);
+          const r = (runs.workflow_runs || []).find(x => (x.display_title || x.name || '').includes(job.req));
+          if (r) { job.runId = r.id; job.url = r.html_url; }
+        }
+        if (job.runId) {
+          const r = await gh(`/repos/${ADMIN_REPO}/actions/runs/${job.runId}?t=${Date.now()}`);
+          job.status = r.status; job.conclusion = r.conclusion;
+          if (r.status === 'completed') {
+            let res = null;
+            for (let k = 0; k < 6 && !res; k++) { res = await readJson(`status/runs/${job.req}.json`); if (!res) await new Promise(z => setTimeout(z, 3000)); }
+            job.result = res || { ok: false, message: r.conclusion === 'cancelled' ? 'Cancelled on GitHub.' : 'Finished, but no result file. Open the run on GitHub to see why.' };
+            job.done = true; job.doneAt = Date.now();
+            if (['check', 'update', 'install'].includes(job.action)) CLIENTS = null;
+          }
+        } else if (Date.now() - job.at > 3 * 60 * 1000) { job.done = true; job.result = { ok: false, message: 'GitHub did not start the job. Check the admin repo exists and Actions are allowed.' }; }
+        store.set(JOB_KEY, JSON.stringify(job));
+        drawJob();
+        if (job.done) { if (navigator.vibrate) navigator.vibrate(120); if (job.result && job.result.ok && ['check', 'update', 'install'].includes(job.action)) refreshClients(true).then(() => tab === 'clients' || tab === 'update' || tab === 'new' ? render() : 0); else render(); break; }
+      } catch (e) { job.err = e.message; store.set(JOB_KEY, JSON.stringify(job)); drawJob(); }
+      await new Promise(z => setTimeout(z, i < 5 ? 3000 : 5000));
+    }
+  } finally { polling = false; }
+}
+function jobHtml() {
+  const job = JSON.parse(store.get(JOB_KEY) || 'null'); if (!job) return '';
+  if (job.done && Date.now() - job.doneAt > 6 * 60 * 60 * 1000) return '';
+  const R = job.result || {}, cls = job.done ? (R.ok ? 'ok' : 'bad') : '';
+  const st = job.done ? (R.ok ? '✅ Done' : '❌ Failed') : `<span class="spin"></span> ${job.status === 'in_progress' ? 'Working on GitHub…' : 'Starting…'}`;
+  let body = `<div class="small">${esc(R.message || '')}</div>`;
+  if (R.results && R.results.length && job.action !== 'details') body += `<ul class="res small">${R.results.map(x => `<li class="${x.ok ? 'ok' : 'bad'}">${esc(x.name)}: ${x.ok ? 'OK ' + esc(x.to || '') : esc(x.error || 'failed')}</li>`).join('')}</ul>`;
+  if (R.publish) body += `<ul class="res small">${R.publish.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ul>`;
+  if (job.err && !job.done) body += `<div class="small muted">${esc(job.err)} (retrying)</div>`;
+  return `<div class="card job ${cls}" id="job"><div class="row"><b style="flex:0 1 auto">${esc(job.label)}</b><span style="text-align:right">${st}</span></div>${body}
+    <div class="row small" style="margin-top:6px">${job.url ? `<a href="${esc(job.url)}" target="_blank" rel="noopener">Open on GitHub</a>` : '<span></span>'}${job.done ? '<a href="#" data-clearjob style="text-align:right">Hide</a>' : ''}</div></div>`;
+}
+function drawJob() { const el = $('#jobslot'); if (el) { el.innerHTML = jobHtml(); wireJob(); } }
+function wireJob() { const a = $('[data-clearjob]'); if (a) a.onclick = e => { e.preventDefault(); store.del(JOB_KEY); drawJob(); }; }
+
+// ---------- clients ----------
+let CLIENTS = null;
+async function refreshClients(force) { if (CLIENTS && !force) return CLIENTS; CLIENTS = await readJson('status/clients.json'); return CLIENTS; }
+const clientTag = c => `<span class="tag t-${esc(c.state)}">${esc(STATE[c.state] || c.state)}</span>`;
+
+// ---------- licence (same maths as ShopLedger-License-Maker.html) ----------
+const refOf = u => { u = String(u || '').trim(); if (u === '*') return '*'; try { const h = new URL(u).hostname; return h.endsWith('.supabase.co') ? h.split('.')[0] : h; } catch { return u.toLowerCase(); } };
+async function signKey() { if (!V || !V.lic) throw new Error('Import your licence key first (Settings).'); return crypto.subtle.importKey('jwk', V.lic, { name: 'ECDSA', namedCurve: 'P-256' }, false, ['sign']); }
+async function makeLicence(n, r, e, c) {
+  const p = b64u(te.encode(JSON.stringify({ n, r, e: e || '', c: c || '', i: new Date().toISOString().slice(0, 10) })));
+  return p + '.' + b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, await signKey(), te.encode(p)));
+}
+async function hcode(tag, r) {
+  const k = await crypto.subtle.importKey('raw', b64d(V.lic.d), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const h = new Uint8Array(await crypto.subtle.sign('HMAC', k, te.encode(tag + '|' + r.toLowerCase())));
+  return String(((h[0] << 24) >>> 0) + (h[1] << 16) + (h[2] << 8) + h[3]).slice(-6).padStart(6, '0');
+}
+const recoveryCode = r => hcode('SL-RECOVERY', r), resetCode = r => hcode('SL-RESET', r);
+const sha = async t => [...new Uint8Array(await crypto.subtle.digest('SHA-256', te.encode(t)))].map(x => x.toString(16).padStart(2, '0')).join('');
+async function setupKey(r) {
+  r = r.toLowerCase();
+  const h = await sha('SL-RECOVERY-HASH|' + r + '|' + await recoveryCode(r)), x = await sha('SL-RESET-HASH|' + r + '|' + await resetCode(r));
+  const p = b64u(te.encode(JSON.stringify({ t: 'rec', r, h, x })));
+  return 'SLR1.' + p + '.' + b64u(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, await signKey(), te.encode(p)));
+}
+const b64uStr = s => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const joinCode = (url, key, lic) => 'SLJ1.' + b64uStr(JSON.stringify({ u: url, k: key, l: lic }));
+const qr = t => { const q = qrcode(0, 'L'); q.addData(t); q.make(); return q.createSvgTag({ cellSize: 4, margin: 2, scalable: true }); };
+const outBox = (id, label, rows = 3) => `<label>${label}<div class="out"><textarea id="${id}" rows="${rows}" readonly></textarea><button type="button" class="btn o sm" data-copy="${id}">Copy</button></div></label>`;
+function wireCopy(el) { $$('[data-copy]', el).forEach(b => b.onclick = () => { const t = $('#' + b.dataset.copy); if (!t.value) return toast('Nothing to copy yet'); navigator.clipboard.writeText(t.value).then(() => toast('Copied'), () => { t.select(); document.execCommand('copy'); toast('Copied'); }); }); }
+
+// ---------- screens ----------
+let tab = location.hash.slice(1) || 'clients';
+const TABS = [['clients', '🏪', 'Shops'], ['update', '⬆️', 'Update'], ['new', '➕', 'New shop'], ['licence', '🔑', 'Licence'], ['release', '🚀', 'Release'], ['settings', '⚙️', 'Settings']];
+window.addEventListener('hashchange', () => { tab = location.hash.slice(1) || 'clients'; render(); });
+
+function render() {
+  const root = $('#root');
+  if (!store.get(VAULT_KEY)) return firstRun(root);
+  if (!V) return unlockScreen(root);
+  root.innerHTML = `<header><b>ShopLedger Admin</b><button title="Lock" id="lk">🔒</button></header>
+    <main><div id="jobslot">${jobHtml()}</div><div id="pg"></div></main>
+    <nav>${TABS.map(([k, i, l]) => `<a href="#${k}" class="${tab === k ? 'on' : ''}"><i>${i}</i>${l}</a>`).join('')}</nav>`;
+  $('#lk').onclick = lockNow; wireJob();
+  const pg = $('#pg');
+  ({ clients: pageClients, update: pageUpdate, new: pageNew, licence: pageLicence, release: pageRelease, settings: pageSettings }[tab] || pageClients)(pg)
+    .catch?.(e => { pg.innerHTML = `<div class="card bad">${esc(e.message)}</div>`; });
+  const job = JSON.parse(store.get(JOB_KEY) || 'null'); if (job && !job.done) pollJob();
+}
+
+function firstRun(root) {
+  root.innerHTML = `<div class="lock"><div class="card"><h2>🔐 Set up ShopLedger Admin</h2>
+    <p class="small muted">Your GitHub token and licence key stay on this phone only, locked with this password. If you forget the password, use "Start again" and enter them again.</p>
+    <label>New password (at least 8 characters)<input id="p1" type="password" autocomplete="new-password"></label>
+    <label>Type it again<input id="p2" type="password" autocomplete="new-password"></label>
+    <label>GitHub token for the admin repo<input id="tk" placeholder="github_pat_..." autocomplete="off" spellcheck="false"></label>
+    <label>Licence key (optional now): paste the text of <b>license-private.jwk.json</b>, or choose the file
+      <textarea id="lj" rows="3" placeholder='{"kty":"EC",...}'></textarea><input type="file" id="lf" accept=".json,application/json" style="margin-top:6px"></label>
+    <button class="btn w" id="go">Save & open</button><p class="small bad" id="er"></p></div></div>`;
+  $('#lf').onchange = async e => { const f = e.target.files[0]; if (f) $('#lj').value = await f.text(); };
+  $('#go').onclick = async () => {
+    const p1 = $('#p1').value, er = $('#er'); er.textContent = '';
+    try {
+      if (p1.length < 8) throw new Error('Password must be at least 8 characters.');
+      if (p1 !== $('#p2').value) throw new Error('The two passwords are not the same.');
+      const tk = $('#tk').value.trim(); if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(tk)) throw new Error('That does not look like a GitHub token (starts with github_pat_).');
+      const lic = $('#lj').value.trim() ? await checkLicKey(JSON.parse($('#lj').value)) : null;
+      $('#go').disabled = true; $('#go').textContent = 'Locking…';
+      V = { gh: tk, lic }; PW = p1; await saveVault(); location.hash = '#clients'; render();
+    } catch (e) { er.textContent = e instanceof SyntaxError ? 'The licence key text is not valid JSON.' : e.message; $('#go').disabled = false; $('#go').textContent = 'Save & open'; }
+  };
+}
+function unlockScreen(root) {
+  root.innerHTML = `<div class="lock"><div class="card"><h2>🔒 ShopLedger Admin</h2>
+    <label>Password<input id="pw" type="password" autocomplete="current-password"></label>
+    <button class="btn w" id="go">Unlock</button><p class="small bad" id="er"></p>
+    <p class="small"><a href="#" id="reset">Forgot password? Start again</a></p></div></div>`;
+  const go = async () => { $('#go').disabled = true; try { const pw = $('#pw').value; V = await open_(pw); PW = pw; lastTouch = Date.now(); render(); } catch (e) { $('#er').textContent = e.message; $('#go').disabled = false; } };
+  $('#go').onclick = go; $('#pw').onkeydown = e => e.key === 'Enter' && go(); setTimeout(() => $('#pw').focus(), 50);
+  $('#reset').onclick = e => { e.preventDefault(); if (confirm('Remove the saved token and licence key from this phone? You will enter them again. Nothing on GitHub or Supabase changes.')) { store.del(VAULT_KEY); store.del(JOB_KEY); render(); } };
+}
+
+async function pageClients(pg) {
+  pg.innerHTML = `<div class="row" style="margin-bottom:10px"><h2 style="margin:0">Shops</h2><button class="btn b sm" id="chk" style="flex:0 0 auto">↻ Check versions</button></div><div id="cl" class="card"><span class="spin"></span> Loading…</div>`;
+  $('#chk').onclick = () => startJob('check', { label: 'Check versions' }).then(drawJob).catch(e => toast(e.message));
+  const C = await refreshClients();
+  if (!C) { $('#cl').innerHTML = '<p class="small">No list yet. Tap <b>Check versions</b>, it takes about a minute.</p>'; return; }
+  const shops = C.clients.filter(c => !['not_shopledger'].includes(c.state));
+  $('#cl').innerHTML = `<div class="small muted">Checked ${fmt(C.checked)} · newest server ${esc(C.server_version)}</div>
+    ${shops.map(c => `<div class="cl" data-ref="${esc(c.ref)}"><div class="nm"><b>${esc(c.name)}</b><small>${esc(c.org)} · ${esc(c.version)}${c.error ? ' · ' + esc(c.error) : ''}</small></div>${clientTag(c)}</div>`).join('') || '<p class="small">No projects found.</p>'}
+    ${C.clients.some(c => c.state === 'not_shopledger') ? `<p class="small muted">${C.clients.filter(c => c.state === 'not_shopledger').length} other project(s) are not shops and are left alone.</p>` : ''}`;
+  $$('.cl', pg).forEach(row => row.onclick = () => shopSheet(C.clients.find(c => c.ref === row.dataset.ref)));
+}
+function shopSheet(c) {
+  const pg = $('#pg');
+  pg.innerHTML = `<a href="#clients" class="small">← Shops</a><div class="card" style="margin-top:8px"><h3>${esc(c.name)}</h3>
+    <div class="small muted">Shop ID ${esc(c.ref)} · ${esc(c.org)} · ${esc(c.region)}</div><p>${clientTag(c)} <span class="small">server ${esc(c.version)}</span></p>
+    ${c.state === 'needs_update' ? '<button class="btn w" id="up1">⬆️ Update this shop</button><div style="height:8px"></div>' : ''}
+    ${c.state === 'empty' ? '<button class="btn w" id="in1">➕ Install ShopLedger here</button><div style="height:8px"></div>' : ''}
+    ${['up_to_date', 'needs_update'].includes(c.state) ? '<button class="btn b w" id="lic1">🔑 Licence / codes for this shop</button><div style="height:8px"></div><button class="btn o w" id="det1">📋 Setup details (URL, key, join code)</button>' : ''}
+    ${c.state === 'paused' ? '<p class="small">Paused by Supabase (no use for a week). The client or you must press Restore in the Supabase dashboard.</p>' : ''}</div>`;
+  $('#up1') && ($('#up1').onclick = () => confirm(`Update ${c.name} to the newest server version?`) && startJob('update', { targets: c.ref, label: 'Update ' + c.name }).then(drawJob).catch(e => toast(e.message)));
+  $('#in1') && ($('#in1').onclick = () => { location.hash = '#new'; });
+  $('#lic1') && ($('#lic1').onclick = () => { PRESET = c; location.hash = '#licence'; });
+  $('#det1') && ($('#det1').onclick = () => startJob('details', { targets: c.ref, label: 'Setup details: ' + c.name }).then(() => { DETAILS_FOR = c; drawJob(); waitDetails(c); }).catch(e => toast(e.message)));
+}
+let DETAILS_FOR = null, PRESET = null;
+async function waitDetails(c) {
+  for (let i = 0; i < 120; i++) {
+    const job = JSON.parse(store.get(JOB_KEY) || 'null');
+    if (job && job.done) { if (job.result && job.result.ok && job.action === 'details') setupCard($('#pg'), c, job.result.results[0].setup, false); return; }
+    await new Promise(z => setTimeout(z, 2500));
+  }
+}
+// setup details for a shop: URL, anon key, licence, setup recovery key, join code + QR
+function setupCard(pg, c, s, isNew) {
+  pg.innerHTML = `<a href="#clients" class="small">← Shops</a><div class="card" style="margin-top:8px"><h3>${isNew ? '✅ ' + esc(c.name) + ' is installed' : '📋 ' + esc(c.name)}</h3>
+    <p class="small muted">${isNew ? 'Use these on the shop\'s PC: ShopLedger → Set up a new shop. Then add phones with the join code.' : 'Use these to set up the shop again or add devices.'}</p>
+    ${outBox('surl', 'Project URL', 1)}${outBox('skey', 'Public (anon) key', 3)}
+    <div class="row"><label>Licence name<input id="ln" value="${esc(c.name)}"></label><label>Expires (empty = never)<input id="le" type="date"></label></div>
+    <label>Contact (phone)<input id="lc" placeholder="03xx xxxxxxx"></label>
+    <button class="btn w" id="mk">🔑 Make licence + join code</button>
+    <div id="mko" hidden style="margin-top:12px">${outBox('slic', 'Licence key', 3)}${outBox('srec', 'Setup recovery key (paste in the installer)', 3)}${outBox('sjoin', 'Join code (for phones)', 3)}
+      <div class="qr" id="sqr"></div><button class="btn o w" id="shr">Share setup details</button></div></div>`;
+  $('#surl').value = s.url; $('#skey').value = s.anon_key || '(could not read the key, open Supabase → Project Settings → API)';
+  wireCopy(pg);
+  $('#mk').onclick = async () => {
+    try {
+      const lic = await makeLicence($('#ln').value.trim() || c.name, c.ref, $('#le').value, $('#lc').value.trim());
+      $('#slic').value = lic; $('#srec').value = await setupKey(c.ref);
+      $('#sjoin').value = s.anon_key ? joinCode(s.url, s.anon_key, lic) : ''; $('#sqr').innerHTML = s.anon_key ? qr($('#sjoin').value) : '';
+      $('#mko').hidden = false;
+    } catch (e) { toast(e.message); }
+  };
+  $('#shr').onclick = () => { const t = `ShopLedger setup for ${c.name}\n\nProject URL:\n${s.url}\n\nPublic key:\n${s.anon_key}\n\nLicence key:\n${$('#slic').value}\n\nSetup recovery key:\n${$('#srec').value}`;
+    navigator.share ? navigator.share({ title: 'ShopLedger setup', text: t }).catch(() => {}) : navigator.clipboard.writeText(t).then(() => toast('Copied')); };
+}
+
+async function pageUpdate(pg) {
+  pg.innerHTML = `<h2>Update servers</h2><div class="card" id="uc"><span class="spin"></span> Loading…</div>`;
+  const C = await refreshClients();
+  if (!C) { $('#uc').innerHTML = '<p class="small">No list yet. Go to Shops and tap Check versions.</p>'; return; }
+  const need = C.clients.filter(c => c.state === 'needs_update'), paused = C.clients.filter(c => c.state === 'paused');
+  $('#uc').innerHTML = `<p>Newest server SQL: <b>${esc(C.server_version)}</b><br><span class="small muted">List checked ${fmt(C.checked)}</span></p>
+    ${need.length ? `<p><b>${need.length}</b> shop(s) need the update:</p><ul class="res small">${need.map(c => `<li>${esc(c.name)} (${esc(c.version)})</li>`).join('')}</ul>
+      <button class="btn w" id="ua">⬆️ Update all ${need.length} now</button>` : '<p class="ok">✅ All shops are up to date.</p>'}
+    ${paused.length ? `<p class="small muted">Paused (skipped): ${paused.map(c => esc(c.name)).join(', ')}</p>` : ''}
+    <div style="height:8px"></div><button class="btn o w" id="uchk">↻ Check versions again first</button>
+    <p class="small muted">Safe to run more than once. Shop data is never deleted. It takes 1–3 minutes; you can close the app and come back.</p>`;
+  $('#ua') && ($('#ua').onclick = () => confirm(`Update ${need.length} shop server(s) to ${C.server_version}?`) && startJob('update', { label: 'Update all servers' }).then(drawJob).catch(e => toast(e.message)));
+  $('#uchk').onclick = () => startJob('check', { label: 'Check versions' }).then(drawJob).catch(e => toast(e.message));
+}
+
+async function pageNew(pg) {
+  const job = JSON.parse(store.get(JOB_KEY) || 'null');
+  if (job && job.done && job.action === 'install' && job.result && job.result.ok && Date.now() - job.doneAt < 2 * 3600 * 1000) {
+    const r = job.result.results[0]; return setupCard(pg, { name: r.name, ref: r.ref }, r.setup, true);
+  }
+  pg.innerHTML = `<h2>New shop</h2><div class="card"><h3>Before this (in Supabase, 2 minutes)</h3><ol class="small steps">
+      <li>Create the client's Supabase account and project (Region: Mumbai / ap-south-1).</li>
+      <li>Organization → Team → Invite <b>sajjadahmad0367@gmail.com</b> as <b>Administrator</b>.</li>
+      <li>Accept the invite from your email.</li><li>Here: tap <b>Check versions</b> below. The new project appears as <b>New (empty)</b>.</li></ol>
+      <button class="btn o w" id="nchk">↻ Check versions</button></div><div class="card" id="nl"><span class="spin"></span></div>`;
+  $('#nchk').onclick = () => startJob('check', { label: 'Check versions' }).then(drawJob).catch(e => toast(e.message));
+  const C = await refreshClients();
+  const empty = C ? C.clients.filter(c => c.state === 'empty') : [];
+  $('#nl').innerHTML = !C ? '<p class="small">No list yet. Tap Check versions.</p>' : empty.length ? `<h3>Ready to install</h3>${empty.map(c => `<div class="cl"><div class="nm"><b>${esc(c.name)}</b><small>${esc(c.org)} · ${esc(c.ref)}</small></div><button class="btn sm" data-in="${esc(c.ref)}">Install</button></div>`).join('')}`
+    : '<p class="small muted">No new empty projects. If you just made one, check the invite is accepted, then Check versions.</p>';
+  $$('[data-in]', pg).forEach(b => b.onclick = () => { const c = empty.find(x => x.ref === b.dataset.in);
+    if (confirm(`Install ShopLedger server ${C.server_version} on "${c.name}"?`)) startJob('install', { targets: c.ref, label: 'Install ' + c.name }).then(() => { drawJob(); waitInstall(); }).catch(e => toast(e.message)); });
+}
+async function waitInstall() { for (let i = 0; i < 160; i++) { const j = JSON.parse(store.get(JOB_KEY) || 'null'); if (j && j.done) { if (tab === 'new') render(); return; } await new Promise(z => setTimeout(z, 2500)); } }
+
+async function pageLicence(pg) {
+  const C = await refreshClients().catch(() => null), shops = C ? C.clients.filter(c => ['up_to_date', 'needs_update', 'empty'].includes(c.state)) : [];
+  const pre = PRESET; PRESET = null;
+  pg.innerHTML = `<h2>Licence & shop codes</h2>
+    ${!V.lic ? '<div class="card bad small">Import your licence key in Settings first.</div>' : ''}
+    <div class="card"><h3>New licence key</h3>
+      <label>Shop<select id="sh"><option value="">Choose a shop…</option>${shops.map(c => `<option value="${esc(c.ref)}" ${pre && pre.ref === c.ref ? 'selected' : ''}>${esc(c.name)} (${esc(c.ref)})</option>`).join('')}<option value="_">Type Shop ID / URL…</option></select></label>
+      <label id="mrw" hidden>Shop ID or project URL<input id="mr" placeholder="https://xxxx.supabase.co"></label>
+      <label>Client / shop name<input id="n" value="${esc(pre ? pre.name : '')}"></label>
+      <div class="row"><label>Expires (empty = never)<input id="e" type="date"></label><label>Contact<input id="ct" placeholder="03xx…"></label></div>
+      <button class="btn w" id="mk">🔑 Make licence key</button>
+      <div id="o1" hidden style="margin-top:12px">${outBox('lkey', 'Licence key')}${outBox('rk', 'Setup recovery key (installer)')}</div></div>
+    <div class="card"><h3>Owner forgot login / clear-data code</h3><p class="small muted">Gives the 6-digit recovery code and the shop's own clear-all-data password.</p>
+      <button class="btn b w" id="cd">Get codes for the chosen shop</button>
+      <div id="o2" hidden style="margin-top:12px"><div class="row"><div><div class="small muted">Recovery code</div><div class="big" id="rc"></div></div><div><div class="small muted">Clear-data password</div><div class="big" id="rs"></div></div></div>
+      <button class="btn o w" id="wa" style="margin-top:10px">Copy WhatsApp message (recovery)</button>
+      <p class="small muted">Only give the clear-data password to the owner, and only when they really want to wipe the shop.</p></div></div>`;
+  const ref = () => { const v = $('#sh').value; return v === '_' ? refOf($('#mr').value) : v; };
+  $('#sh').onchange = () => { $('#mrw').hidden = $('#sh').value !== '_'; const c = shops.find(x => x.ref === $('#sh').value); if (c && !$('#n').value) $('#n').value = c.name; };
+  wireCopy(pg);
+  $('#mk').onclick = async () => {
+    try { const r = ref(); if (!r) throw new Error('Choose a shop'); const n = $('#n').value.trim(); if (!n) throw new Error('Enter the client name');
+      $('#lkey').value = await makeLicence(n, r, $('#e').value, $('#ct').value.trim()); $('#rk').value = r === '*' ? '' : await setupKey(r); $('#o1').hidden = false; } catch (e) { toast(e.message); }
+  };
+  $('#cd').onclick = async () => { try { const r = ref(); if (!r || r === '*') throw new Error('Choose a shop'); $('#rc').textContent = await recoveryCode(r); $('#rs').textContent = await resetCode(r); $('#o2').hidden = false; } catch (e) { toast(e.message); } };
+  $('#wa').onclick = () => navigator.clipboard.writeText('Your ShopLedger recovery code is: ' + $('#rc').textContent + '\nOn the login screen tap "Forgot your username or password?", enter this code and a new password.').then(() => toast('Copied. Paste it in WhatsApp.'));
+}
+
+async function pageRelease(pg) {
+  pg.innerHTML = `<h2>Release</h2><div class="card" id="rl"><span class="spin"></span> Loading…</div>`;
+  const [staged, C] = await Promise.all([readJson('release/latest.json'), refreshClients()]);
+  let live = null; try { live = await (await fetch(`https://raw.githubusercontent.com/${PUBLIC_REPO}/main/latest.json?t=${Date.now()}`, { cache: 'no-store' })).json(); } catch { }
+  if (!staged) { $('#rl').innerHTML = '<p class="small">No new version is waiting. When Claude finishes one, it appears here.</p>'; return; }
+  const behind = C ? C.clients.filter(c => c.state === 'needs_update') : [];
+  const same = live && live.version === staged.version;
+  $('#rl').innerHTML = `<p>Ready: <b>ShopLedger ${esc(staged.version)}</b> (needs server ${esc(staged.min_server)})<br><span class="small muted">Live now: ${esc(live ? live.version : 'unknown')}</span></p>
+    <p class="small">${esc(staged.notes || '')}</p>
+    ${same ? '<p class="ok">✅ This version is already live.</p>' : ''}
+    <ol class="small steps"><li class="${behind.length ? 'bad' : 'ok'}">${behind.length ? `Update servers first: ${behind.map(c => esc(c.name)).join(', ')}` : 'All shop servers are ready ✔'}</li>
+      <li>Publish: exe + apk to GitHub, iPhone files, then the update bar.</li></ol>
+    ${behind.length ? '<button class="btn w" id="rup">⬆️ 1. Update servers</button><div style="height:8px"></div>' : ''}
+    <button class="btn b w" id="rpub" ${behind.length ? 'disabled' : ''}>🚀 ${behind.length ? '2. ' : ''}Publish ${esc(staged.version)}</button>
+    <p class="small muted">If the shop list is old, check versions first. Publishing twice is safe.</p>`;
+  $('#rup') && ($('#rup').onclick = () => startJob('update', { label: 'Update all servers' }).then(drawJob).catch(e => toast(e.message)));
+  $('#rpub').onclick = () => confirm(`Publish ShopLedger ${staged.version}? All PCs and phones will see "Update now".`) && startJob('publish', { label: 'Publish ' + staged.version }).then(drawJob).catch(e => toast(e.message));
+}
+
+async function pageSettings(pg) {
+  pg.innerHTML = `<h2>Settings</h2>
+    <div class="card"><h3>GitHub token</h3><p class="small muted">${V.gh ? 'Saved (…' + esc(V.gh.slice(-4)) + ')' : 'Not saved'}</p>
+      <label>Replace with a new token<input id="tk" placeholder="github_pat_..." autocomplete="off" spellcheck="false"></label><button class="btn o w" id="stk">Save token</button>
+      <button class="btn o w" id="ttk" style="margin-top:8px">Test connection</button></div>
+    <div class="card"><h3>Licence key</h3><p class="small muted">${V.lic ? 'Imported ✔' : 'Not imported'}</p>
+      <textarea id="lj" rows="3" placeholder='Paste license-private.jwk.json'></textarea><input type="file" id="lf" accept=".json,application/json" style="margin-top:6px">
+      <button class="btn o w" id="slj" style="margin-top:8px">Save licence key</button>${V.lic ? '<button class="btn o w" id="rlj" style="margin-top:8px">Remove licence key from this phone</button>' : ''}</div>
+    <div class="card"><h3>Password</h3><label>New password<input id="np" type="password" autocomplete="new-password"></label><button class="btn o w" id="snp">Change password</button></div>
+    <div class="card"><h3>Recent jobs</h3><div id="hist" class="small"><span class="spin"></span></div></div>
+    <div class="card"><button class="btn red w" id="wipe">Remove everything from this phone</button><p class="small muted">Use this before selling or giving away the phone. GitHub and Supabase are not touched.</p></div>`;
+  $('#lf').onchange = async e => { const f = e.target.files[0]; if (f) $('#lj').value = await f.text(); };
+  $('#stk').onclick = async () => { const t = $('#tk').value.trim(); if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(t)) return toast('That does not look like a GitHub token'); V.gh = t; await saveVault(); toast('Token saved'); render(); };
+  $('#ttk').onclick = async () => { try { const r = await gh(`/repos/${ADMIN_REPO}`); toast(`OK: ${r.full_name}${r.private ? ' (private)' : ' (NOT private!)'}`); } catch (e) { toast(e.message); } };
+  $('#slj').onclick = async () => { try { V.lic = await checkLicKey(JSON.parse($('#lj').value)); await saveVault(); toast('Licence key saved'); render(); } catch (e) { toast(e instanceof SyntaxError ? 'Not valid JSON' : e.message); } };
+  $('#rlj') && ($('#rlj').onclick = async () => { if (!confirm('Remove the licence key from this phone?')) return; V.lic = null; await saveVault(); render(); });
+  $('#snp').onclick = async () => { const p = $('#np').value; if (p.length < 8) return toast('At least 8 characters'); PW = p; await saveVault(); toast('Password changed'); $('#np').value = ''; };
+  $('#wipe').onclick = () => { if (confirm('Remove the token, licence key and password from this phone?')) { store.del(VAULT_KEY); store.del(JOB_KEY); V = null; PW = null; render(); } };
+  try {
+    const runs = await gh(`/repos/${ADMIN_REPO}/actions/workflows/${WORKFLOW}/runs?per_page=10`);
+    $('#hist').innerHTML = (runs.workflow_runs || []).map(r => `<div class="cl"><div class="nm"><b>${esc((r.display_title || '').replace(/ r[a-z0-9]{6,}$/, ''))}</b><small>${fmt(r.created_at)}</small></div>
+      <a href="${esc(r.html_url)}" target="_blank" rel="noopener" class="${r.conclusion === 'success' ? 'ok' : r.conclusion ? 'bad' : ''}">${esc(r.conclusion || r.status)}</a></div>`).join('') || 'No jobs yet.';
+  } catch (e) { $('#hist').textContent = e.message; }
+}
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+render();
+</script></body></html>
