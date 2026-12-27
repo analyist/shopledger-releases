@@ -1,13 +1,13 @@
 {
-  "version": "3.3.8",
-  "min_server": "3.3.8",
-  "notes": "Cash Out and Payment In now list all parties (customers and suppliers), with a balance preview. Attach photos of old records, slips and bills to parties and entries. iPhone version (add to home screen).",
+  "version": "3.3.9",
+  "min_server": "3.3.9",
+  "notes": "Quick Sale for walk-in customers: scan or search, Enter, done. Own numbers QS-1, QS-2 with time. Reports > Quick Sales shows each day's total and profit. F2 opens it on PC.",
   "windows": {
-    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.8/ShopLedger-Setup-3.3.8.exe",
-    "sha256": "031c7d1c27275fadb6de28afed13c771c397cba52ede2d9c8243fad989290aac"
+    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.9/ShopLedger-Setup-3.3.9.exe",
+    "sha256": "b6ffc95c69e96bfef9619e50233a57ea84ccc311d50983b3a2960d0a4c74758b"
   },
   "android": {
-    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.8/ShopLedger-3.3.8.apk",
-    "sha256": "3df63dc2ebf9c78700b63dcc5054c965cf1d396a4402d2f87d24ee3ccef29ae3"
+    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.9/ShopLedger-3.3.9.apk",
+    "sha256": "912967cf56a537d747827ff3d22a845987bc412f74a1c8322699c3b84fed4874"
   }
 }
