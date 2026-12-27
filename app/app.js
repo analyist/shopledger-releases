@@ -190,6 +190,9 @@ function localTxn(b) {
     if (!b.party_id && paid < total && ['sale', 'purchase'].includes(b.type)) throw new Error('Cash sale must be fully paid. Select a party for credit (udhaar).');
     Object.assign(b, { _disc: disc, _tax: tax });
   } else { total = r2(b.amount); paid = total; sub = total; if (!(total > 0)) throw new Error('Enter an amount'); }
+  if (b.quick) return { id: b.id, type: 'sale', quick: true, number: 'QS (pending)', label: 'Quick Sale', date: todayStr(), party_id: null, party_name: 'Walk-in customer',
+    subtotal: r2(sub), discount: 0, tax_pct: 0, tax: 0, total, paid: total, payment_mode: 'Cash', notes: '', items, party_balance: null,
+    user_name: S.user && S.user.name, created_at: b.made_at || new Date().toISOString(), offline: true };
   return { id: b.id, type: b.type, number: b.number || 'Pending', label: T.label, date: b.date || todayStr(), party_id: b.party_id || null, party_name: party ? party.name : (b.party_name || (b.type === 'expense' ? '' : 'Cash Customer')),
     party_phone: party && party.phone, subtotal: r2(sub), discount: b._disc || 0, tax_pct: Number(b.tax_pct) || 0, tax: b._tax || 0, total, paid, payment_mode: b.payment_mode || 'Cash',
     category: b.category || null, notes: b.notes || '', items, party_balance: null, user_name: S.user && S.user.name, created_at: new Date().toISOString(), offline: true };
@@ -619,7 +622,7 @@ function renderSetup(presets) {
 // ---------- forgot login ----------
 const SUPPORT = { name: 'ShopLedger support', phone: '0313 5940036', wa: '03135940036' };
 // ---------- app updates from the publisher's GitHub ----------
-const APP_VERSION = '3.3.8';
+const APP_VERSION = '3.3.9';
 // web version (iPhone home-screen / browser): served over https, not inside the Android app
 const WEBAPP = location.protocol === 'https:' && !BRIDGE;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -721,7 +724,7 @@ function startUpdate() {
 setInterval(() => { if (S.user && !S.offlineBoot) checkUpdate(); }, 6 * 3600000);
 
 // this app needs at least this server (setup.sql) version
-const SERVER_NEED = '3.3.8';
+const SERVER_NEED = '3.3.9';
 const verNum = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (parseInt(x) || 0), 0);
 function serverCheck(v) {
   S.serverVersion = v || 'old';
@@ -790,7 +793,7 @@ const ACTIONS = [['sale', '🧾', 'Sale', 'c1'], ['payment_in', '💵', 'Payment
 function navLinks() {
   const L = (h, i, t) => `<a href="${h}"><span class="i">${i}</span>${t}</a>`;
   let h = L('#/', '🏠', 'Home');
-  const sale = [(canType('sale') || canType('sale_return')) && L('#/list/sales', '🧾', 'Sale Invoices'),
+  const sale = [canType('sale') && L('#/quick', '⚡', 'Quick Sale'), (canType('sale') || canType('sale_return')) && L('#/list/sales', '🧾', 'Sale Invoices'),
     canType('estimate') && L('#/list/estimates', '📝', 'Estimates & Orders'), canType('payment_in') && L('#/new/payment_in', '💵', 'Payment In')].filter(Boolean);
   if (sale.length) h += '<div class="grp">Sale</div>' + sale.join('');
   const pur = [canType('purchase') && L('#/list/purchases', '📦', 'Purchase Bills'), canType('payment_out') && L('#/new/payment_out', '💸', 'Payment Out'),
@@ -861,6 +864,7 @@ function route(silent) {
   const go = (fn => Promise.resolve(fn()).catch(e => { page.innerHTML = `<div class="card empty">${esc(e.message)}</div>`; }));
   if (!a) return go(() => pageDashboard(page));
   if (a === 'new') return go(() => pageTxnForm(page, b, null, q));
+  if (a === 'quick') return go(() => pageQuick(page));
   if (a === 'edit') return go(() => pageTxnForm(page, null, b, q));
   if (a === 'view') return go(() => pageView(page, b, q));
   if (a === 'list') return go(() => pageList(page, b, q));
@@ -908,11 +912,11 @@ async function pageDashboard(page) {
     <a class="pay" href="javascript:void(0)" data-unlock><div class="l">🔒 You'll pay</div><div class="v">••••••</div><div class="s">Tap to enter code</div></a></div>`
     : `<div class="hero"><a class="rcv" href="#/parties?tab=receive"><div class="l">You'll receive</div><div class="v">${money(d.receivable)}</div><div class="s">Udhaar from customers ›</div></a>
     <a class="pay" href="#/parties?tab=pay"><div class="l">You'll pay</div><div class="v">${money(d.payable)}</div><div class="s">To suppliers ›</div></a></div>`;
-  html += `<div class="quick">${quick.map(([t, i, l, c]) => `<a href="#/new/${t}"><div class="ic ${c}">${i}</div>${l}</a>`).join('')}</div>
+  html += `<div class="quick">${canType('sale') ? '<a href="#/quick" class="qs"><div class="ic c1">⚡</div>Quick Sale</a>' : ''}${quick.map(([t, i, l, c]) => `<a href="#/new/${t}"><div class="ic ${c}">${i}</div>${l}</a>`).join('')}</div>
     <div class="row" style="align-items:stretch">
       <div class="card" style="flex:2;min-width:280px"><h3>📊 ${mine ? 'My sales' : 'Sales'} - last 7 days</h3>
         ${d.sales_locked ? `<div class="stat lock" data-unlock style="margin-bottom:4px"><div class="l">🔒 Sales are locked</div><div class="v" style="color:#9aa8b8">••••••</div><div class="small muted">Tap to enter code</div></div>`
-          : `<div class="row" style="gap:20px;margin-bottom:4px"><div style="flex:0 0 auto;min-width:0"><div class="muted small">Today</div><div style="font-size:22px;font-weight:800;color:var(--green)">${money(d.today_sales)}</div><div class="small muted">${d.today_bills} bills · received ${money(d.today_received)}</div></div>
+          : `<div class="row" style="gap:20px;margin-bottom:4px"><div style="flex:0 0 auto;min-width:0"><div class="muted small">Today</div><div style="font-size:22px;font-weight:800;color:var(--green)">${money(d.today_sales)}</div><div class="small muted">${d.today_bills} bills · received ${money(d.today_received)}</div>${d.today_quick && d.today_quick.count ? `<div class="small muted">⚡ incl. ${d.today_quick.count} quick sale${d.today_quick.count > 1 ? 's' : ''} · ${money(d.today_quick.total)}</div>` : ''}</div>
         <div style="flex:0 0 auto;min-width:0"><div class="muted small">This month</div><div style="font-size:22px;font-weight:800">${money(d.month_sales)}</div></div></div>
         ${weekChart(d.week || [])}`}</div>
 `;
@@ -1102,12 +1106,118 @@ function partyField(F, kinds, onChange, prefer) {
   };
 }
 
+// ---------- quick sale (3.3.9) ----------
+// Walk-in customer buys one or two things: scan or search, Enter, done. Saved as a cash sale with its own number
+// (QS-1, QS-2 ...) and the time, so stock, cash and profit stay right. No customer, no print unless asked.
+async function pageQuick(page) {
+  if (!canType('sale')) throw new Error('You are not allowed to make sales');
+  if (!(S.items || []).length) await refreshLists().catch(() => {});
+  const showStock = can('see_stock');
+  let cart = [], todayList = [];
+  const total = () => r2(cart.reduce((a, l) => a + r2(l.qty * l.rate), 0));
+  page.innerHTML = `<div class="ph qsh"><h1>⚡ Quick Sale</h1><span class="badge" id="qsno">QS-…</span><div style="flex:1"></div>
+      <span class="small muted" id="qtoday"></span></div>
+    <div class="qsgrid">
+      <div class="card qscart">
+        <div class="qssearch"><input id="qin" placeholder="Scan barcode or type item name…" autocomplete="off" enterkeyhint="search"></div>
+        <div id="qlines"></div>
+        <div class="qstotal"><span>Total</span><b id="qtot">${money(0)}</b></div>
+        <div class="row2 qscash"><label class="f">Cash given <input id="qgiven" type="number" inputmode="decimal" step="any" placeholder="optional"></label>
+          <div class="f"><span>Change to return</span><b id="qchange">-</b></div></div>
+        <div class="actions"><button class="btn big" id="qsave" disabled>✔ Save <small>(Enter)</small></button><button class="btn o" id="qprint" disabled>🖨 Save & Print</button><button class="btn o" id="qclear">Clear</button></div>
+        <p class="small muted" style="margin:6px 0 0">No customer and no bill printing needed. Each quick sale gets its own number and time, and shows in Reports › Quick Sales by day.${isPhone() ? '' : ' Keys: <b>F2</b> opens this page, <b>Enter</b> on the empty search saves, <b>Esc</b> clears.'}</p>
+      </div>
+      <div class="card qsrecent"><h3>Today's quick sales</h3><div id="qrecent"><div class="empty">Loading…</div></div></div>
+    </div>`;
+  const qin = $('#qin', page);
+  const itemSearch = q => S.items.filter(i => i.active !== false && (!q || i.name.toLowerCase().includes(q) || (i.code || '').toLowerCase().includes(q)));
+  const itemLabel = i => `<span>${esc(i.name)} <small>${esc(i.code || '')}</small></span><small>${money(i.sale_price)}${showStock && !i.is_service ? ' · stock <b class="' + (i.stock > 0 ? '' : 'neg') + '">' + num(i.stock) + '</b>' : ''}</small>`;
+  const add = it => {
+    const ex = cart.find(l => l.item_id === it.id);
+    if (ex) ex.qty = r2(ex.qty + 1); else cart.push({ item_id: it.id, name: it.name, unit: it.unit || '', qty: 1, rate: Number(it.sale_price) || 0 });
+    qin.value = ''; draw(); qin.focus();
+  };
+  const newItem = txt => txt && !S.items.some(i => i.name.toLowerCase() === txt.toLowerCase())
+    ? { html: `<b>＋ New item "${esc(txt)}"</b> <small>sell now, add cost & stock later</small>`, pick: () => quickItem(txt, it => { S.items.push(it); add(it); }) } : null;
+  suggest(qin, itemSearch, itemLabel, add, newItem);
+  qin.addEventListener('keydown', e => {
+    if (e.key === 'Escape') { cart = []; draw(); return; }
+    if (e.key !== 'Enter') return;
+    const code = qin.value.trim().toLowerCase();
+    const hit = code && S.items.find(i => (i.code || '').toLowerCase() === code);
+    if (hit) { e.stopImmediatePropagation(); e.preventDefault(); add(hit); return; }   // barcode scanner
+    if (!code && cart.length) { e.stopImmediatePropagation(); e.preventDefault(); save(false); }   // empty box + Enter = save
+  }, true);
+  function draw() {
+    const box = $('#qlines', page);
+    box.innerHTML = cart.length ? cart.map((l, i) => `<div class="qsline" data-i="${i}">
+        <div class="nm"><b>${esc(l.name)}</b><small>${money(l.rate)} each</small></div>
+        <div class="qty"><button type="button" data-m>−</button><input type="number" inputmode="decimal" step="any" value="${l.qty}" data-q><button type="button" data-p>+</button></div>
+        <input class="rate" type="number" inputmode="decimal" step="any" value="${l.rate}" data-r title="Price">
+        <b class="amt">${money(r2(l.qty * l.rate))}</b><button type="button" class="x" data-x title="Remove">✕</button></div>`).join('')
+      : '<div class="empty small">Scan or search an item to start.</div>';
+    $$('.qsline', box).forEach(row => {
+      const l = cart[+row.dataset.i];
+      $('[data-m]', row).onclick = () => { l.qty = r2(l.qty - 1); if (l.qty <= 0) cart.splice(cart.indexOf(l), 1); draw(); };
+      $('[data-p]', row).onclick = () => { l.qty = r2(l.qty + 1); draw(); };
+      $('[data-x]', row).onclick = () => { cart.splice(cart.indexOf(l), 1); draw(); qin.focus(); };
+      $('[data-q]', row).onchange = e => { l.qty = Math.max(0, Number(e.target.value) || 0); if (!l.qty) cart.splice(cart.indexOf(l), 1); draw(); };
+      $('[data-r]', row).onchange = e => { l.rate = Math.max(0, Number(e.target.value) || 0); draw(); };
+    });
+    const t = total();
+    $('#qtot', page).textContent = money(t);
+    $('#qsave', page).disabled = $('#qprint', page).disabled = !cart.length;
+    change();
+  }
+  function change() {
+    const g = Number($('#qgiven', page).value) || 0, t = total();
+    $('#qchange', page).innerHTML = g && t ? (g >= t ? `<span class="pos">${money(r2(g - t))}</span>` : `<span class="neg">${money(r2(t - g))} short</span>`) : '-';
+  }
+  $('#qgiven', page).oninput = change;
+  $('#qclear', page).onclick = () => { cart = []; $('#qgiven', page).value = ''; draw(); qin.focus(); };
+  let saving = false;
+  async function save(print) {
+    if (saving || !cart.length) return;
+    saving = true; $('#qsave', page).disabled = true;
+    try {
+      const t = await api('/txns', { method: 'POST', body: { id: newId(), type: 'sale', quick: true, made_at: new Date().toISOString(), items: cart.map(l => ({ ...l })) } });
+      toast(`${t.number} saved · ${money(t.total)}`);
+      cart = []; $('#qgiven', page).value = ''; draw();
+      todayList.unshift(t); drawRecent(); nextNo();
+      refreshLists().catch(() => {});
+      if (print) { try { printTxn(t); } catch (e) { fail(e); } }
+    } catch (e) { fail(e); }
+    finally { saving = false; draw(); qin.focus(); }
+  }
+  $('#qsave', page).onclick = () => save(false);
+  $('#qprint', page).onclick = () => save(true);
+  function drawRecent() {
+    const n = todayList.length, sum = r2(todayList.reduce((a, t) => a + (Number(t.total) || 0), 0));
+    $('#qtoday', page).innerHTML = n ? `Today: <b>${n}</b> quick sale${n > 1 ? 's' : ''} · <b>${money(sum)}</b>` : '';
+    $('#qrecent', page).innerHTML = n ? `<div class="txl">${todayList.slice(0, 30).map(t => `<a href="#/view/${t.id}"><div class="av c1">⚡</div>
+        <div class="mid"><b>${esc(t.number)}</b><small>${esc(timeOf(t.created_at))}${t.user_name ? ' · ' + esc(t.user_name) : ''}${t.offline ? ' · waiting to upload' : ''}</small></div>
+        <div class="amt">${money(t.total)}</div></a>`).join('')}</div>` : '<div class="empty small">No quick sales yet today.</div>';
+  }
+  async function nextNo() { try { const n = await api('/txns/next?quick=1'); $('#qsno', page).textContent = 'Next: ' + n.number; } catch { $('#qsno', page).textContent = 'QS'; } }
+  async function loadToday() {
+    try { const rows = await api('/txns?' + new URLSearchParams({ type: 'sale', from: todayStr(), to: todayStr() })); todayList = (rows || []).filter(r => r.quick); }
+    catch { todayList = []; }
+    drawRecent();
+  }
+  draw(); nextNo(); loadToday();
+  setTimeout(() => qin.focus(), 60);
+}
+const timeOf = ts => { try { return new Date(ts).toLocaleTimeString('en-GB', { hour: 'numeric', minute: '2-digit', hour12: true }); } catch { return ''; } };
+
 // ---------- bill screen (sale, purchase, returns, estimates, orders) ----------
 // PC: one spreadsheet-like grid (type an item in the last row, Enter adds it). Phone: item cards + a full-screen
 // "Add Items" sheet. Both share the same state (F), totals and save logic.
 const isPhone = () => window.matchMedia('(max-width: 860px)').matches;
 window.__formKeys = null;
-document.addEventListener('keydown', e => { if (window.__formKeys && document.body.contains(window.__formKeys.el)) window.__formKeys.fn(e); });
+document.addEventListener('keydown', e => {
+  if (e.key === 'F2' && S.user && canType('sale') && !document.querySelector('.modal, .sheet')) { e.preventDefault(); location.hash = '#/quick'; return; }
+  if (window.__formKeys && document.body.contains(window.__formKeys.el)) window.__formKeys.fn(e);
+});
 
 function lineForm(page, F, T, title, editId) {
   const s = S.settings, type = F.type, phone = isPhone();
@@ -1780,12 +1890,12 @@ function statementSummary(L) {
 }
 
 // ---------- reports ----------
-const REPORT_TABS = [['sales', 'Sale Report'], ['purchases', 'Purchase Report'], ['daybook', 'Day Book'], ['expenses', 'Expense Report'],
+const REPORT_TABS = [['sales', 'Sale Report'], ['quick', 'Quick Sales (by day)'], ['purchases', 'Purchase Report'], ['daybook', 'Day Book'], ['expenses', 'Expense Report'],
   ['pnl', 'Profit & Loss'], ['partyprofit', 'Party Wise Profit'],
   ['statement', 'Party Statement'], ['byparty', 'Sale/Purchase by Party'], ['parties', 'All Party Balances'],
   ['stock', 'Stock Summary'], ['lowstock', 'Low Stock'], ['items', 'Item Wise Sale & Profit'],
   ['cash', 'Cash & Bank'], ['salesmen', 'Salesman Sale']];
-const REPORT_GROUPS = [['Sale & purchase', ['sales', 'purchases', 'daybook', 'expenses']], ['Profit', ['pnl', 'partyprofit']],
+const REPORT_GROUPS = [['Sale & purchase', ['sales', 'quick', 'purchases', 'daybook', 'expenses']], ['Profit', ['pnl', 'partyprofit']],
   ['Party reports', ['statement', 'byparty', 'parties']], ['Item / Stock reports', ['stock', 'lowstock', 'items']], ['Cash & staff', ['cash', 'salesmen']]];
 const PROFIT_REPORTS = ['pnl', 'partyprofit'];
 const repLabel = k => (REPORT_TABS.find(t => t[0] === k) || [k, k])[1];
@@ -1918,6 +2028,31 @@ async function pageReports(page, name, q) {
     cols.link = view;
     const tot = R.rows.reduce((a, r) => a + r.total, 0);
     el.innerHTML = tbl([{ h: 'Category', k: 'category' }, { h: 'Entries', n: 1, k: 'n' }, { h: 'Total', n: 1, f: M('total') }], R.byCategory, ['Total', '', money(tot)]) + tbl(cols, R.rows);
+  } else if (name === 'quick') {
+    // grouped by day: each day shows count, total and profit; tap a day to see every quick sale with its number and time
+    const pl = R.profit_locked, days = [];
+    for (const r of R.rows) { let d = days.find(x => x.date === r.date); if (!d) days.push(d = { date: r.date, rows: [], total: 0, profit: 0, qty: 0 });
+      d.rows.push(r); d.total = r2(d.total + Number(r.total)); d.profit = r2(d.profit + (Number(r.profit) || 0)); d.qty = r2(d.qty + (Number(r.qty) || 0)); }
+    const all = { n: R.rows.length, total: r2(days.reduce((a, d) => a + d.total, 0)), profit: r2(days.reduce((a, d) => a + d.profit, 0)) };
+    const pf = v => pl ? '<span class="muted">🔒</span>' : `<b class="${v < 0 ? 'neg' : 'pos'}">${money(v)}</b>`;
+    el.innerHTML = `<div class="stats"><div class="stat"><div class="l">⚡ Quick sales</div><div class="v">${all.n}</div></div>
+        <div class="stat"><div class="l">Total sale</div><div class="v">${money(all.total)}</div></div>
+        ${pl ? '<div class="stat lock" data-unlock><div class="l">🔒 Profit</div><div class="v" style="color:#9aa8b8">••••••</div><div class="small muted">Tap to enter code</div></div>'
+          : `<div class="stat ${all.profit >= 0 ? 'g' : 'r'}"><div class="l">Profit</div><div class="v">${money(all.profit)}</div></div>`}</div>
+      ${days.length ? `<div class="card"><div class="tw"><table class="rt qsday"><thead><tr><th>Day</th><th class="n">Sales</th><th class="n">Items</th><th class="n">Total</th><th class="n">Profit</th></tr></thead>
+        ${days.map((d, i) => `<tbody><tr class="click dayrow" data-d="${i}"><td><b>${fmtDate(d.date)}</b> <span class="muted small">▸ show</span></td><td class="n">${d.rows.length}</td><td class="n">${num(d.qty)}</td><td class="n"><b>${money(d.total)}</b></td><td class="n">${pf(d.profit)}</td></tr></tbody>
+          <tbody class="dayitems" data-d="${i}" hidden>${d.rows.map(r => `<tr class="click sub" onclick="location.hash='#/view/${r.id}'"><td>&nbsp;&nbsp;${esc(timeOf(r.made_at))} · <b>${esc(r.number)}</b><div class="small muted">&nbsp;&nbsp;${esc(r.items || '')}${r.user_name ? ' · by ' + esc(r.user_name) : ''}</div></td><td></td><td class="n">${num(r.qty)}</td><td class="n">${money(r.total)}</td><td class="n">${pf(Number(r.profit) || 0)}</td></tr>`).join('')}</tbody>`).join('')}
+        <tfoot><tr><td>Total</td><td class="n">${all.n}</td><td></td><td class="n">${money(all.total)}</td><td class="n">${pf(all.profit)}</td></tr></tfoot></table></div></div>
+        <p class="small muted">Tap a day to see each quick sale with its number and time. Profit = sale minus the purchase price of the items. Quick sales are also inside the Sale Report, Day Book and Profit & Loss.</p>`
+        : '<div class="card empty">No quick sales in this period</div>'}`;
+    $$('.dayrow', el).forEach(tr => tr.onclick = () => { const b = $(`.dayitems[data-d="${tr.dataset.d}"]`, el); b.hidden = !b.hidden; $('.muted.small', tr).textContent = b.hidden ? '▸ show' : '▾ hide'; });
+    $$('[data-unlock]', el).forEach(x => x.onclick = () => unlockProfit());
+    $('#csv').onclick = () => {
+      const rows = [['Date', 'Time', 'Number', 'Items', 'Qty', 'Total', 'Profit', 'By']].concat(R.rows.map(r => [r.date, timeOf(r.made_at), r.number, r.items || '', r.qty, r.total, pl ? '' : r.profit, r.user_name || '']));
+      saveFile(`quick-sales-${from}-to-${to}.csv`, '\ufeff' + rows.map(r => r.map(c => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')).join('\r\n'), 'text/csv');
+    };
+    $('#prt').onclick = () => { $$('.dayitems', el).forEach(b => b.hidden = false); window.print(); };
+    return;
   } else if (name === 'partyprofit') {
     const sum = k => R.rows.reduce((a, r) => a + (Number(r[k]) || 0), 0), pct = (p, s) => s ? Math.round(p / s * 100) + '%' : '-';
     const cols = [{ h: 'Party', f: r => `${esc(r.name)}${r.phone ? `<div class="small muted">${esc(r.phone)}</div>` : ''}` }, { h: 'Bills', n: 1, k: 'bills' },
