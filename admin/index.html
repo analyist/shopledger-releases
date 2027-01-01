@@ -6,6 +6,7 @@
 <meta name="apple-mobile-web-app-title" content="SL Admin"><link rel="apple-touch-icon" href="icon-192.png"><link rel="manifest" href="manifest.json">
 <title>ShopLedger Admin</title>
 <style>
+.picks{display:flex;flex-direction:column;gap:8px;margin:8px 0}.pick{display:flex;gap:10px;align-items:flex-start;padding:10px;border:1px solid #d7dde5;border-radius:10px;background:#fff}.pick input{width:22px;height:22px;margin-top:2px;flex:0 0 auto}.row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:8px}
 :root{--navy:#0f2a44;--or:#e8572a;--bg:#f2f5f9;--line:#e3e8ef;--mut:#6b7a8b;--g:#1e9e5a;--r:#c0392b;--y:#c98a00}
 *{box-sizing:border-box}body{margin:0;font:15px/1.45 -apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:#1b2733;-webkit-tap-highlight-color:transparent}
 header{background:var(--navy);color:#fff;padding:calc(10px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;gap:10px;position:sticky;top:0;z-index:5}
@@ -304,14 +305,27 @@ async function pageUpdate(pg) {
   pg.innerHTML = `<h2>Update servers</h2><div class="card" id="uc"><span class="spin"></span> Loading…</div>`;
   const C = await refreshClients();
   if (!C) { $('#uc').innerHTML = '<p class="small">No list yet. Go to Shops and tap Check versions.</p>'; return; }
-  const need = C.clients.filter(c => c.state === 'needs_update'), paused = C.clients.filter(c => c.state === 'paused');
+  const need = C.clients.filter(c => c.state === 'needs_update'), ok = C.clients.filter(c => c.state === 'up_to_date'), paused = C.clients.filter(c => c.state === 'paused');
   $('#uc').innerHTML = `<p>Newest server SQL: <b>${esc(C.server_version)}</b><br><span class="small muted">List checked ${fmt(C.checked)}</span></p>
-    ${need.length ? `<p><b>${need.length}</b> shop(s) need the update:</p><ul class="res small">${need.map(c => `<li>${esc(c.name)} (${esc(c.version)})</li>`).join('')}</ul>
-      <button class="btn w" id="ua">⬆️ Update all ${need.length} now</button>` : '<p class="ok">✅ All shops are up to date.</p>'}
-    ${paused.length ? `<p class="small muted">Paused (skipped): ${paused.map(c => esc(c.name)).join(', ')}</p>` : ''}
+    ${need.length ? `<p class="small"><b>Tick the shops to update.</b> A shop you leave unticked stays on its old version, and its PCs and phones keep the old app (no "Update now" bar) until you update it.</p>
+      <div class="picks">${need.map(c => `<label class="pick"><input type="checkbox" class="upk" value="${esc(c.ref)}" checked><span><b>${esc(c.name)}</b><br><span class="small muted">now ${esc(c.version)} → ${esc(C.server_version)}</span></span></label>`).join('')}</div>
+      <div class="row2"><button class="btn o" id="usa">Tick all</button><button class="btn o" id="usn">Untick all</button></div>
+      <button class="btn w" id="us">⬆️ Update selected</button><div style="height:8px"></div>
+      <button class="btn b w" id="ua">⬆️ Update all ${need.length} at once</button>` : '<p class="ok">✅ All shops are up to date.</p>'}
+    ${ok.length ? `<p class="small muted">Already on ${esc(C.server_version)}: ${ok.map(c => esc(c.name)).join(', ')}</p>` : ''}
+    ${paused.length ? `<p class="small muted">Paused Supabase (skipped): ${paused.map(c => esc(c.name)).join(', ')}</p>` : ''}
     <div style="height:8px"></div><button class="btn o w" id="uchk">↻ Check versions again first</button>
     <p class="small muted">Safe to run more than once. Shop data is never deleted. It takes 1–3 minutes; you can close the app and come back.</p>`;
-  $('#ua') && ($('#ua').onclick = () => confirm(`Update ${need.length} shop server(s) to ${C.server_version}?`) && startJob('update', { label: 'Update all servers' }).then(drawJob).catch(e => toast(e.message)));
+  const picked = () => $$('.upk', pg).filter(x => x.checked).map(x => x.value);
+  const label = () => { const n = picked().length; $('#us').textContent = `⬆️ Update selected (${n})`; $('#us').disabled = !n; };
+  if (need.length) {
+    $$('.upk', pg).forEach(x => x.onchange = label); label();
+    $('#usa').onclick = () => { $$('.upk', pg).forEach(x => x.checked = true); label(); };
+    $('#usn').onclick = () => { $$('.upk', pg).forEach(x => x.checked = false); label(); };
+    $('#us').onclick = () => { const r = picked(), names = need.filter(c => r.includes(c.ref)).map(c => c.name);
+      confirm(`Update ${names.length} shop(s) to ${C.server_version}?\n\n${names.join('\n')}`) && startJob('update', { targets: r.join(','), label: 'Update ' + (names.length === 1 ? names[0] : names.length + ' shops') }).then(drawJob).catch(e => toast(e.message)); };
+    $('#ua').onclick = () => confirm(`Update ALL ${need.length} shop server(s) to ${C.server_version}?`) && startJob('update', { label: 'Update all servers' }).then(drawJob).catch(e => toast(e.message));
+  }
   $('#uchk').onclick = () => startJob('check', { label: 'Check versions' }).then(drawJob).catch(e => toast(e.message));
 }
 
@@ -398,13 +412,15 @@ async function pageRelease(pg) {
   $('#rl').innerHTML = `<p>Ready: <b>ShopLedger ${esc(staged.version)}</b> (needs server ${esc(staged.min_server)})<br><span class="small muted">Live now: ${esc(live ? live.version : 'unknown')}</span></p>
     <p class="small">${esc(staged.notes || '')}</p>
     ${same ? '<p class="ok">✅ This version is already live.</p>' : ''}
-    <ol class="small steps"><li class="${behind.length ? 'bad' : 'ok'}">${behind.length ? `Update servers first: ${behind.map(c => esc(c.name)).join(', ')}` : 'All shop servers are ready ✔'}</li>
+    <ol class="small steps"><li class="${behind.length ? 'bad' : 'ok'}">${behind.length ? `Not updated yet: ${behind.map(c => esc(c.name)).join(', ')}` : 'All shop servers are ready ✔'}</li>
       <li>Publish: exe + apk to GitHub, iPhone files, then the update bar.</li></ol>
-    ${behind.length ? '<button class="btn w" id="rup">⬆️ 1. Update servers</button><div style="height:8px"></div>' : ''}
-    <button class="btn b w" id="rpub" ${behind.length ? 'disabled' : ''}>🚀 ${behind.length ? '2. ' : ''}Publish ${esc(staged.version)}</button>
+    ${behind.length ? `<p class="small">Only shops whose server is on ${esc(staged.min_server)} or newer get the "Update now" bar. The shops above keep their old PC and Android app until you update them in <b>Update servers</b>.</p>
+      <button class="btn o w" id="rup">⬆️ Choose shops to update</button><div style="height:8px"></div>` : ''}
+    <button class="btn b w" id="rpub">🚀 Publish ${esc(staged.version)}${behind.length ? ' for updated shops' : ''}</button>
     <p class="small muted">If the shop list is old, check versions first. Publishing twice is safe.</p>`;
-  $('#rup') && ($('#rup').onclick = () => startJob('update', { label: 'Update all servers' }).then(drawJob).catch(e => toast(e.message)));
-  $('#rpub').onclick = () => confirm(`Publish ShopLedger ${staged.version}? All PCs and phones will see "Update now".`) && startJob('publish', { label: 'Publish ' + staged.version }).then(drawJob).catch(e => toast(e.message));
+  $('#rup') && ($('#rup').onclick = () => { location.hash = '#update'; });
+  $('#rpub').onclick = () => confirm(behind.length ? `Publish ShopLedger ${staged.version}?\n\nUpdated shops will see "Update now".\nThese shops will NOT, until you update their server:\n${behind.map(c => c.name).join('\n')}` : `Publish ShopLedger ${staged.version}? All PCs and phones will see "Update now".`)
+    && startJob('publish', { force: behind.length > 0, label: 'Publish ' + staged.version }).then(drawJob).catch(e => toast(e.message));
 }
 
 async function pageSettings(pg) {

@@ -1,5 +1,5 @@
 // ShopLedger Admin: opens without internet (licence maker works offline). Network first so updates arrive at once.
-const CACHE = 'sl-admin-1.0.1';
+const CACHE = 'sl-admin-1.0.2';
 const FILES = ['./', './index.html', './qrcode.js', './icon-192.png', './icon-512.png', './manifest.json'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).catch(() => {})); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('sl-admin-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())));
