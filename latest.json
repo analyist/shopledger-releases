@@ -1,13 +1,13 @@
 {
-  "version": "3.3.9",
-  "min_server": "3.3.9",
-  "notes": "Quick Sale for walk-in customers: scan or search, Enter, done. Own numbers QS-1, QS-2 with time. Reports > Quick Sales shows each day's total and profit. F2 opens it on PC.",
+  "version": "3.3.10",
+  "min_server": "3.3.10",
+  "notes": "Bills list shows all bills with Load more and search; Vyapar-style phone cards; Print goes straight to your printer size; Share as Image/PDF; Delete asks first.",
   "windows": {
-    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.9/ShopLedger-Setup-3.3.9.exe",
-    "sha256": "b6ffc95c69e96bfef9619e50233a57ea84ccc311d50983b3a2960d0a4c74758b"
+    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.10/ShopLedger-Setup-3.3.10.exe",
+    "sha256": "192435eb71cad0b957fc4e2cf146e93fd39d24b13d0cc9e6bbca97094772cf31"
   },
   "android": {
-    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.9/ShopLedger-3.3.9.apk",
-    "sha256": "912967cf56a537d747827ff3d22a845987bc412f74a1c8322699c3b84fed4874"
+    "url": "https://github.com/analyist/shopledger-releases/releases/download/v3.3.10/ShopLedger-3.3.10.apk",
+    "sha256": "4d4a753dac3bda86a0a83fa9f3117870971a67610c99d43f41b46b8f0c93bd8e"
   }
 }
