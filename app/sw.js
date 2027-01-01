@@ -1,7 +1,7 @@
 // ShopLedger web app: lets the home-screen app open without internet.
 // App files: try the network first (so updates arrive at once), fall back to the saved copy.
 // Requests to the shop's Supabase are never touched here.
-const CACHE = 'shopledger-app-3.3.9';   // filled in by make_release.sh, so each release starts a fresh copy
+const CACHE = 'shopledger-app-3.3.10';   // filled in by make_release.sh, so each release starts a fresh copy
 const FILES = ['./', './index.html', './app.js', './style.css', './supabase.js', './setup-sql.js', './qrcode.js', './jsQR.js', './html2canvas.min.js', './icon.svg', './icon-192.png', './icon-512.png', './manifest.json'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).catch(() => {})); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k.startsWith('shopledger-app-') && k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });

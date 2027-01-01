@@ -144,7 +144,7 @@ function filterTxns(rows, qs) {
   return rows.filter(r =>
     (!types.length || types.includes(r.type)) &&
     (!from || r.date >= from) && (!to || r.date <= to) &&
-    (!text || (r.number || '').toLowerCase().includes(text) || (r.party_name || '').toLowerCase().includes(text)));
+    (!text || (r.number || '').toLowerCase().includes(text) || (r.party_name || '').toLowerCase().includes(text) || String(r.total) === text));
 }
 // while online, quietly keep on the device what's needed to browse offline: recent bills, the
 // dashboard, and the most recent bills in full so they can be opened and reprinted without internet.
@@ -292,8 +292,8 @@ function modal(title, html, onMount, opts = {}) {
   const first = $('input,select,textarea', bg); if (first) setTimeout(() => first.focus(), 30);
   return close;
 }
-function confirmBox(msg) {
-  return new Promise(resolve => modal('Please confirm', `<p>${esc(msg)}</p><div class="actions mt"><button class="btn red" data-y>Yes</button><button class="btn o" data-n>Cancel</button></div>`,
+function confirmBox(msg, o = {}) {
+  return new Promise(resolve => modal(o.title || 'Please confirm', `<p style="white-space:pre-line">${esc(msg)}</p><div class="actions mt"><button class="btn o" data-n>Cancel</button><button class="btn red" data-y>${esc(o.yes || 'Yes')}</button></div>`,
     (el, close) => { $('[data-y]', el).onclick = () => { close(); resolve(true); }; $('[data-n]', el).onclick = () => { close(); resolve(false); }; }));
 }
 // ---------- photos of old records / bills (3.3.8) ----------
@@ -622,7 +622,7 @@ function renderSetup(presets) {
 // ---------- forgot login ----------
 const SUPPORT = { name: 'ShopLedger support', phone: '0313 5940036', wa: '03135940036' };
 // ---------- app updates from the publisher's GitHub ----------
-const APP_VERSION = '3.3.9';
+const APP_VERSION = '3.3.10';
 // web version (iPhone home-screen / browser): served over https, not inside the Android app
 const WEBAPP = location.protocol === 'https:' && !BRIDGE;
 const IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
@@ -724,7 +724,7 @@ function startUpdate() {
 setInterval(() => { if (S.user && !S.offlineBoot) checkUpdate(); }, 6 * 3600000);
 
 // this app needs at least this server (setup.sql) version
-const SERVER_NEED = '3.3.9';
+const SERVER_NEED = '3.3.10';
 const verNum = v => String(v || '0').split('.').reduce((a, x) => a * 1000 + (parseInt(x) || 0), 0);
 function serverCheck(v) {
   S.serverVersion = v || 'old';
@@ -1518,25 +1518,27 @@ async function pageView(page, id, q = {}) {
   const canConvert = ['estimate', 'sale_order'].includes(t.type) && t.status !== 'converted';
   page.innerHTML = `<div class="ph"><h1>${esc(t.label)} ${esc(t.number)}</h1>
     <div class="actions">
-      <button class="btn a" id="pt">🧾 Receipt / Share</button><button class="btn o" id="pa">🖨 A4 / PDF</button>
+      <button class="btn a" id="pp">🖨 Print</button><button class="btn o" id="ps">📤 Share</button><button class="btn o" id="pt">More print options</button>
       ${t.party_phone ? '<button class="btn g" id="wa">WhatsApp</button>' : ''}
       ${canConvert ? `<a class="btn" href="#/new/sale?from=${t.id}">Convert to Sale</a>` : ''}
       ${canType('sale_return') && t.type === 'sale' ? `<a class="btn o" href="#/new/sale_return?from=${t.id}">Return</a>` : ''}
       ${canType('purchase') && t.type === 'purchase' ? `<a class="btn o" href="#/new/purchase_return?from=${t.id}">Return</a>` : ''}
-      ${can('edit_delete') && canType(t.type) ? `<a class="btn o" href="#/edit/${t.id}">Edit</a><button class="btn red" id="del">Delete</button>` : ''}
+      ${can('edit_delete') && canType(t.type) ? `<a class="btn o hide-m" href="#/edit/${t.id}">Edit</a><button class="btn red hide-m" data-del>Delete</button>` : ''}
     </div></div>
+    ${can('edit_delete') && canType(t.type) ? `<div class="vbar"><button type="button" class="vb-del" data-del>Delete</button><a class="vb-edit" href="#/edit/${t.id}">Edit</a></div>` : ''}
     <div class="small muted" style="margin-bottom:10px">Created by ${esc(t.user_name || '-')} on ${esc(t.created_at)}${t.updated_at ? ' · edited ' + esc(t.updated_at) : ''}${t.party_id ? ` · <a href="#/party/${t.party_id}">Open party ledger</a>` : ''}</div>
     <div id="phc"></div>
     <div class="card" style="padding:0;overflow:hidden"><iframe id="pv" style="width:100%;height:900px;border:0;background:#fff"></iframe></div>`;
   $('#pv').srcdoc = html;
   if (!/^tmp|^off/i.test(String(t.id)) && /^[0-9a-f-]{36}$/.test(String(t.id))) photosCard($('#phc', page), { txn_id: t.id, party_id: t.party_id || undefined, title: 'Photos', empty: 'Attach a photo of the paper bill, slip or receipt.' }); else $('#phc', page).remove();
-  $('#pa').onclick = () => printTxn(t, 'a4');
+  $('#pp').onclick = () => directPrint(t).catch(fail);
+  $('#ps').onclick = () => shareSheet(t);
   $('#pt').onclick = () => thermalModal(t);
   if (q.print) { history.replaceState(null, '', '#/view/' + t.id); setTimeout(() => printTxn(t), 150); }
   if (q.share) { history.replaceState(null, '', '#/view/' + t.id); setTimeout(() => thermalModal(t), 150); }
   $('#wa') && ($('#wa').onclick = () => whatsapp(t.party_phone, txnMessage(t)));
-  $('#del') && ($('#del').onclick = async () => {
-    if (!(await confirmBox(`Delete ${t.label} ${t.number}? Stock and party balance will be reversed.`))) return;
+  $$('[data-del]', page).forEach(b => b.onclick = async () => {
+    if (!(await confirmBox(`Do you really want to delete this transaction?\n${t.label} ${t.number} · ${money(t.total)}. Stock and party balance will be reversed.`, { title: 'Delete', yes: 'Delete' }))) return;
     try { await api('/txns/' + t.id, { method: 'DELETE' }); toast('Deleted'); refreshLists(); history.back(); } catch (e) { fail(e); }
   });
 }
@@ -1637,32 +1639,158 @@ const LISTS = {
   mine: { title: 'My Entries', types: '', add: [['sale', '+ New Sale']] },
 };
 function monthStart() { return todayStr().slice(0, 8) + '01'; }
+// bill lists: every bill, newest first, 50 at a time ("Load more"), search across all dates, optional date buttons.
+// (Before 3.3.10 the list opened on "this month", so on the 1st of a month it looked empty.)
+const PAGE = 50;
+const ICON = {
+  search: '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  filter: '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M3 5h18l-7 8v6l-4 2v-8z"/></svg>',
+  print: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/></svg>',
+  share: '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M14 5l7 6-7 6v-4c-5 0-8 1.5-11 5 1-5 4-9 11-10z"/></svg>',
+  more: '<svg viewBox="0 0 24 24" width="24" height="24" fill="currentColor"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>' };
+const TAG_TXT = { sale: 'Sale', sale_return: 'Sale return', purchase: 'Purchase', purchase_return: 'Purchase return', payment_in: 'Payment in', payment_out: 'Payment out', expense: 'Expense', estimate: 'Estimate', sale_order: 'Sale order', purchase_order: 'Purchase order' };
+const TAG_CLS = { sale: 'g', sale_return: 'o', purchase: 'b', purchase_return: 'o', payment_in: 'g', payment_out: 'r', expense: 'r', estimate: 'p', sale_order: 'p', purchase_order: 'p' };
+const shortDate = d => { try { const x = new Date(d + 'T00:00:00'); return x.toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }) + ', ' + String(x.getFullYear()).slice(2); } catch { return d; } };
+// phone: one card per bill (like Vyapar): party, type, number, date, total, balance, print / share / more
+function txnCards(rows) {
+  return rows.map(r => {
+    const bill = LINE_TYPES.includes(r.type) && !['estimate', 'sale_order', 'purchase_order'].includes(r.type);
+    const bal = bill ? r2(r.total - r.paid) : null;
+    return `<div class="tcard" data-id="${r.id}">
+      <div class="tc-top"><div class="tc-who"><b>${esc(r.party_name || r.category || 'Cash Customer')}</b><span class="tc-tag ${TAG_CLS[r.type] || ''}">${esc(r.quick ? 'QUICK SALE' : (TAG_TXT[r.type] || r.label || r.type).toUpperCase())}</span></div>
+        <div class="tc-no">#${esc(r.number)}<br>${esc(shortDate(r.date))}</div></div>
+      <div class="tc-bot"><div><small>Total</small><b>${money(r.total)}</b></div><div>${bal !== null ? `<small>Balance</small><b class="${bal > 0 ? 'neg' : ''}">${money(bal)}</b>` : `<small>${esc(r.payment_mode || '')}</small>`}</div>
+        <div class="tc-act"><button type="button" data-act="print" title="Print">${ICON.print}</button><button type="button" data-act="share" title="Share">${ICON.share}</button><button type="button" data-act="more" title="More">${ICON.more}</button></div></div></div>`;
+  }).join('');
+}
+// Print button: goes straight to the printer type chosen in Settings (like Vyapar).
+//   A4 setting -> A4 invoice.  Receipt setting -> Bluetooth printer (Android) / printer app (iPhone) / thermal printer (PC).
+async function directPrint(t) {
+  if (!String(S.settings.print_size || 'a4').startsWith('thermal')) return printHTML(invoiceHTML(t, 'a4'));
+  const size = receiptSize();
+  if (BT.ok()) return btPrinter() ? btPrintTxn(t) : thermalModal(t);
+  if (IOS) return shareReceipt(t, 'png', size);
+  if (SERIAL.ok()) { try { if ((await navigator.serial.getPorts()).length) return serialPrintTxn(t, false); } catch { } }
+  return printHTML(invoiceHTML(t, size));
+}
+// Share button: "Share as Image / Share as PDF", with "Make this as default" (kept on this device)
+function shareSheet(t, ask) {
+  const size = String(S.settings.print_size || 'a4').startsWith('thermal') ? receiptSize() : 'a4';
+  const def = store.get('sl_share_default');
+  if (!ask && (def === 'png' || def === 'pdf')) return shareReceipt(t, def, size).catch(fail);
+  modal('Share transaction', `<div class="sharegrid"><button class="btn sh-img" data-k="png">🖼 Share as Image</button><button class="btn sh-pdf" data-k="pdf">📑 Share as PDF</button></div>
+    <label class="chk"><input type="checkbox" id="shdef" ${def ? 'checked' : ''}> Make this as default</label>
+    <p class="small muted" style="margin:4px 0 0">To change it later: ⋮ on a bill → Share options.</p>`, (el, close) => {
+    $$('[data-k]', el).forEach(b => b.onclick = () => {
+      if ($('#shdef', el).checked) store.set('sl_share_default', b.dataset.k); else store.set('sl_share_default', null);
+      close(); shareReceipt(t, b.dataset.k, size).catch(fail);
+    });
+  });
+}
+async function cardClick(e) {
+  const card = e.target.closest('.tcard'); if (!card) return;
+  const btn = e.target.closest('[data-act]'), id = card.dataset.id;
+  if (!btn) { location.hash = '#/view/' + id; return; }
+  try {
+    const t = await api('/txns/' + id);
+    if (btn.dataset.act === 'print') return directPrint(t);
+    if (btn.dataset.act === 'share') return shareSheet(t);
+    modal(`${esc(t.label)} ${esc(t.number)}`, `<div class="sheetlist">
+        <button class="btn o w" data-m="open">📄 Open bill</button>
+        ${can('edit_delete') && canType(t.type) ? '<button class="btn o w" data-m="edit">✏️ Edit</button>' : ''}
+        <button class="btn o w" data-m="a4">🖨 Print A4</button><button class="btn o w" data-m="rc">🧾 Receipt / other printer</button><button class="btn o w" data-m="sh">📤 Share options</button>
+        ${t.party_id ? '<button class="btn o w" data-m="party">👤 Open party</button>' : ''}</div>`, (el, close) => {
+      $$('[data-m]', el).forEach(b => b.onclick = () => { close(); const m = b.dataset.m;
+        if (m === 'open') location.hash = '#/view/' + t.id; else if (m === 'edit') location.hash = '#/edit/' + t.id;
+        else if (m === 'a4') printHTML(invoiceHTML(t, 'a4')); else if (m === 'rc') thermalModal(t); else if (m === 'sh') shareSheet(t, true); else if (m === 'party') location.hash = '#/party/' + t.party_id; });
+    });
+  } catch (er) { fail(er); }
+}
 async function pageList(page, key, q) {
   const L = LISTS[key]; if (!L) throw new Error('Unknown list');
-  const from = q.from || monthStart(), to = q.to || todayStr();
+  let from = q.from || '', to = q.to || '', text = q.q || '', shown = 0, rows = [], total = null, busy = false;
+  const RANGES = [['all', 'All'], ['today', 'Today'], ['month', 'This month'], ['lmonth', 'Last month'], ['3month', 'Last 3 months']];
+  const curRange = () => { if (!from && !to) return 'all'; for (const [k] of RANGES) { const r = rangeOf(k); if (r[0] === from && r[1] === to) return k; } return 'custom'; };
   page.innerHTML = `<div class="ph"><h1>${L.title}</h1><div class="actions">${L.add.filter(([t]) => canType(t)).map(([t, l]) => `<a class="btn ${t.includes('return') ? 'o' : ''}" href="#/new/${t}">${l}</a>`).join('')}</div></div>
-    <div class="filters"><input type="date" id="f1" value="${from}"> to <input type="date" id="f2" value="${to}"><input id="fq" placeholder="Search no. / party / notes" value="${esc(q.q || '')}"><button class="btn sm" id="fg">Show</button></div>
-    <div id="sum" class="stats"></div><div class="card" id="lst"><div class="empty">Loading…</div></div>`;
-  let last = '';
-  const load = async (force) => {
-    const params = new URLSearchParams({ from: $('#f1', page).value, to: $('#f2', page).value, q: $('#fq', page).value });
-    if (L.types) params.set('type', L.types);
-    const rows = await api('/txns?' + params);
-    if (page._refresh !== soft && !force) return;          // user went to another page meanwhile
-    const sig = params + JSON.stringify(rows);
-    if (!force && sig === last) return;                      // nothing changed: leave the screen alone
-    last = sig;
-    const first = L.types.split(',')[0];
-    const sum = rows.reduce((a, r) => a + (r.type === first || !L.types ? 1 : -1) * r.total, 0);
-    const bal = rows.filter(r => ['sale', 'purchase'].includes(r.type)).reduce((a, r) => a + r.total - r.paid, 0);
-    $('#sum').innerHTML = `<div class="stat"><div class="l">Entries</div><div class="v">${rows.length}</div></div><div class="stat"><div class="l">${L.types.includes(',') ? 'Net total' : 'Total'}</div><div class="v">${money(sum)}</div></div>${bal ? `<div class="stat"><div class="l">Unpaid in these bills</div><div class="v">${money(bal)}</div></div>` : ''}`;
-    $('#lst').innerHTML = txnTable(rows, { user: can('view_all'), balance: ['sales', 'purchases'].includes(key) });
+    <div class="lsearch"><span class="ls-ic">${ICON.search}</span><input id="fq" type="search" placeholder="Search all bills: number, party, item, amount" value="${esc(text)}" autocomplete="off">
+      <button type="button" class="ls-filter" id="ftog" title="Dates">${ICON.filter}<i class="dot" hidden></i></button></div>
+    <div class="chips" id="rch"></div>
+    <div id="lst"><div class="card empty">Loading…</div></div>
+    <div id="more" style="text-align:center;margin:10px 0 20px"></div>`;
+  const drawChips = () => {
+    const cur = curRange();
+    $('#ftog .dot', page).hidden = cur === 'all';
+    $('#ftog', page).classList.toggle('on', cur !== 'all');
+    $('#rch', page).innerHTML = RANGES.map(([k, l]) => `<button type="button" class="chip ${cur === k ? 'on' : ''}" data-r="${k}">${l}</button>`).join('')
+      + `<button type="button" class="chip ${cur === 'custom' ? 'on' : ''}" data-r="custom">📅 Pick dates</button>`
+      + `<span class="chip-dates ${cur === 'custom' ? 'on' : ''}"><input type="date" id="f1" value="${from}"><span>to</span><input type="date" id="f2" value="${to}"><button type="button" class="btn sm" id="fg">Show</button></span>`;
+    $$('.chip[data-r]', page).forEach(b => b.onclick = () => {
+      if (b.dataset.r === 'custom') { $('.chip-dates', page).classList.add('on'); $$('.chip', page).forEach(c => c.classList.toggle('on', c === b)); if (!$('#f1', page).value) $('#f1', page).value = monthStart(); if (!$('#f2', page).value) $('#f2', page).value = todayStr(); return; }
+      const r = rangeOf(b.dataset.r); from = r[0]; to = r[1]; reload();
+    });
+    $('#fg', page).onclick = () => { from = $('#f1', page).value; to = $('#f2', page).value; if (from && to && from > to) [from, to] = [to, from]; reload(); };
   };
-  const soft = () => load();
+  const params = (extra = {}) => { const p = new URLSearchParams({ from, to, q: text, ...extra }); if (L.types) p.set('type', L.types); return p; };
+  // remember the filter in the address (back button keeps it), without reloading the page
+  const remember = () => { const h = `#/list/${key}` + ((from || to || text) ? '?' + new URLSearchParams(Object.entries({ from, to, q: text }).filter(([, v]) => v)) : ''); if (location.hash !== h) history.replaceState(null, '', h); };
+  const serverPages = () => verNum(S.serverVersion || '0') >= verNum('3.3.10') && !S.offlineBoot && online;
+  function drawSum() { }   // the Entries / Net total / Balance bar was removed (3.3.10)
+  function drawSumOld() {
+    const n = total ? total.count : rows.length;
+    const sum = total ? total.total : rows.reduce((a, r) => a + (r.type === L.types.split(',')[0] || !L.types ? 1 : -1) * r.total, 0);
+    const due = total ? total.due : rows.filter(r => ['sale', 'purchase'].includes(r.type)).reduce((a, r) => a + r.total - r.paid, 0);
+    const label = curRange() === 'all' ? 'All time' : curRange() === 'custom' ? `${fmtDate(from)} – ${fmtDate(to)}` : RANGES.find(x => x[0] === curRange())[1];
+    $('#sum', page).innerHTML = `<div class="stat"><div class="l">Entries · ${esc(label)}${text ? ' · "' + esc(text) + '"' : ''}</div><div class="v">${n}</div></div>
+      <div class="stat"><div class="l">${L.types.includes(',') ? 'Net total' : 'Total'}</div><div class="v">${money(sum)}</div></div>${due ? `<div class="stat a"><div class="l">Balance due</div><div class="v">${money(due)}</div></div>` : ''}`;
+  }
+  function drawRows() {
+    $('#lst', page).innerHTML = rows.length ? (isPhone() ? txnCards(rows) : `<div class="card">${txnTable(rows, { user: can('view_all'), balance: ['sales', 'purchases'].includes(key) })}</div>`)
+      : `<div class="card empty">${text ? `No bills match "${esc(text)}"${curRange() !== 'all' ? ' in these dates. <a href="#" id="allb">Search all dates</a>' : ''}` : curRange() === 'all' ? 'No entries yet' : `No entries in these dates. <a href="#" id="allb">Show all bills</a>`}</div>`;
+    $('#allb', page) && ($('#allb', page).onclick = e => { e.preventDefault(); from = to = ''; reload(); });
+    const n = total ? total.count : rows.length;
+    $('#more', page).innerHTML = rows.length < n ? `<button class="btn o" id="lm">Load more (showing ${rows.length} of ${n})</button>` : rows.length > PAGE ? `<span class="small muted">All ${rows.length} shown</span>` : '';
+    $('#lm', page) && ($('#lm', page).onclick = () => more().catch(fail));
+  }
+  async function fetchPage(offset, limit) {
+    if (serverPages()) return api('/txns?' + params({ offset, limit }));
+    const all = await api('/txns?' + params());            // older server or offline: all at once, then show in pages
+    return all.slice(offset, offset + limit);
+  }
+  async function getTotal() {
+    if (serverPages()) { try { return await api('/txns/summary?' + params()); } catch { } }
+    const all = await api('/txns?' + params()); return { count: all.length, total: all.reduce((a, r) => a + (r.type === L.types.split(',')[0] || !L.types ? 1 : -1) * r.total, 0), due: all.filter(r => ['sale', 'purchase'].includes(r.type)).reduce((a, r) => a + r.total - r.paid, 0) };
+  }
+  let gen = 0;
+  async function reload() {
+    const my = ++gen; remember(); drawChips();
+    $('#lst', page).innerHTML = '<div class="empty">Loading…</div>'; $('#more', page).innerHTML = '';
+    const [r, t] = await Promise.all([fetchPage(0, PAGE), getTotal()]);
+    if (my !== gen) return;
+    rows = r; total = t; shown = rows.length; drawSum(); drawRows();
+  }
+  async function more() {
+    if (busy) return; busy = true; $('#lm', page) && ($('#lm', page).textContent = 'Loading…');
+    try { const r = await fetchPage(rows.length, PAGE); const seen = new Set(rows.map(x => x.id)); rows = rows.concat(r.filter(x => !seen.has(x.id))); shown = rows.length; drawRows(); }
+    finally { busy = false; }
+  }
+  // live updates: refresh what is on screen (same number of rows), keep the scroll position
+  let lastSig = '';
+  const soft = async () => {
+    if (page._refresh !== soft) return;
+    const t = await getTotal();
+    const grow = total && t ? Math.max(0, t.count - total.count) : 0;      // new bills arrived: keep what was loaded, add them on top
+    const r = await fetchPage(0, Math.max(shown, PAGE) + grow);
+    if (page._refresh !== soft) return;
+    const sig = JSON.stringify([r, t]); if (sig === lastSig) return; lastSig = sig;
+    rows = r; total = t; shown = rows.length; drawSum(); drawRows();
+  };
   page._refresh = soft;
-  $('#fg').onclick = () => load(true).catch(fail);
-  $('#fq').addEventListener('keydown', e => { if (e.key === 'Enter') load(true).catch(fail); });
-  await load(true);
+  $('#ftog', page).onclick = () => $('#rch', page).classList.toggle('open');
+  $('#lst', page).addEventListener('click', e => cardClick(e));
+  let tmr; $('#fq', page).addEventListener('input', e => { clearTimeout(tmr); tmr = setTimeout(() => { text = e.target.value.trim(); reload().catch(fail); }, 350); });
+  $('#fq', page).addEventListener('keydown', e => { if (e.key === 'Enter') { clearTimeout(tmr); text = e.target.value.trim(); reload().catch(fail); } });
+  await reload();
+  lastSig = JSON.stringify([rows, total]);
 }
 
 // ---------- items ----------

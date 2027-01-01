@@ -384,3 +384,39 @@ h3.sect{margin:18px 0 6px;font-size:16px}
 .btn.big{font-size:18px;padding:14px 26px}.btn.big small{opacity:.75;font-weight:400}
 .quick a.qs .ic{background:linear-gradient(135deg,#ff8a3d,#e8572a);color:#fff}
 .qsday .sub td{background:#fafbfd;font-size:13.5px}
+/* bill lists (3.3.10) */
+.lsearch input{width:100%;font-size:16px;padding:12px 14px;border:1px solid var(--line,#d5dce4);border-radius:12px;margin:0 0 10px;background:#fff}
+#rch{margin-bottom:12px}
+#rch .chip-dates{display:none}#rch .chip-dates.on{display:inline-flex}
+/* list search + phone cards (3.3.10) */
+.lsearch{position:relative;display:flex;align-items:center;background:#fff;border:1px solid var(--line,#d5dce4);border-radius:12px;margin:0 0 10px;padding:0 6px 0 12px}
+.lsearch input{flex:1;border:0 !important;margin:0 !important;padding:12px 8px !important;font-size:16px;background:transparent;outline:none}
+.lsearch .ls-ic{color:#2463eb;display:flex}
+.ls-filter{display:none;position:relative;border:0;border-left:1px solid var(--line,#e3e8ef);background:none;color:#2463eb;padding:8px 10px;cursor:pointer}
+.ls-filter .dot{position:absolute;top:6px;right:6px;width:8px;height:8px;border-radius:50%;background:#e53935}
+@media (max-width:860px){
+  .ls-filter{display:flex}
+  #rch{display:none}#rch.open{display:flex;flex-wrap:wrap}
+  .tcard{background:#fff;border-radius:14px;padding:14px 14px 10px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.06);cursor:pointer}
+  .tc-top{display:flex;justify-content:space-between;gap:10px}
+  .tc-who b{display:block;font-size:17px;font-weight:600;margin-bottom:6px}
+  .tc-tag{display:inline-block;font-size:12px;font-weight:600;letter-spacing:.3px;padding:4px 10px;border-radius:14px;background:#eef1f5;color:#5b6b7b}
+  .tc-tag.g{background:#dcf5ea;color:#169c5a}.tc-tag.o{background:#fff0dc;color:#c46a00}.tc-tag.b{background:#e3ecfd;color:#2463eb}.tc-tag.r{background:#fde6e4;color:#c0392b}.tc-tag.p{background:#efe6fb;color:#7b3fc7}
+  .tc-no{text-align:right;color:#8593a3;font-size:13.5px;line-height:1.6;white-space:nowrap}
+  .tc-bot{display:grid;grid-template-columns:1fr 1fr auto;align-items:end;margin-top:10px;gap:8px}
+  .tc-bot small{display:block;color:#8593a3;font-size:13px;margin-bottom:2px}.tc-bot b{font-size:16.5px;font-weight:600}
+  .tc-act{display:flex;gap:2px}.tc-act button{border:0;background:none;color:#7a8796;padding:8px;cursor:pointer;display:flex}
+}
+.sheetlist{display:grid;gap:8px}
+/* bill page bottom bar + share sheet (3.3.10) */
+.vbar{display:none}
+@media (max-width:860px){
+  .vbar{display:grid;grid-template-columns:1fr 1fr;position:fixed;left:0;right:0;bottom:0;z-index:60;background:#fff;box-shadow:0 -2px 12px rgba(16,42,68,.12);padding-bottom:env(safe-area-inset-bottom)}
+  .vbar .vb-del{border:0;background:#fff;color:#1b2733;font:600 17px inherit;padding:17px 0;cursor:pointer}
+  .vbar .vb-edit{background:#2463eb;color:#fff;text-align:center;text-decoration:none;font:600 17px inherit;padding:17px 0}
+  body:has(.vbar) .fab{display:none}
+  main:has(.vbar), #page:has(.vbar){padding-bottom:90px}
+}
+.sharegrid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:4px 0 14px}
+.sharegrid .btn{padding:18px 10px;font-size:15.5px;border-radius:12px}
+.sharegrid .sh-img{background:#e8303f;color:#fff}.sharegrid .sh-pdf{background:#e6eefc;color:#1b2733}
